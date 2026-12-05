@@ -4,7 +4,7 @@ import { APP_ENV } from "@tishacare/db";
 import {
   createBot,
   sendDueCheckinReminders,
-  sendDueMedReminders,
+  runMedSlots,
   sendDueEncounterReminders,
   sendDueReengagement,
 } from "@tishacare/bot-core";
@@ -40,11 +40,14 @@ const bot = createBot();
 if (process.env.ENABLE_LOCAL_REMINDERS === "1") {
   cron.schedule("0 20 * * *", () => {
     sendDueCheckinReminders(bot.telegram);
-    sendDueMedReminders(bot.telegram);
     sendDueEncounterReminders(bot.telegram);
     sendDueReengagement(bot.telegram);
   });
-  console.log("[reminders] local scheduler enabled (daily 20:00)");
+  // Per-dose med reminders: prod gets an external pinger on /api/cron/med-slots.
+  cron.schedule("*/5 * * * *", () => {
+    runMedSlots(bot.telegram).catch((err) => console.error("[med-slots]", err));
+  });
+  console.log("[reminders] local scheduler enabled (daily 20:00, med slots every 5 min)");
 } else {
   console.log("[reminders] local scheduler disabled (handled by Vercel Cron). Set ENABLE_LOCAL_REMINDERS=1 to enable.");
 }

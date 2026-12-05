@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@tishacare/db";
+import { prisma, effectiveTimes } from "@tishacare/db";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
 import { patientHasManagingDoctor } from "@/lib/careLink";
 
@@ -20,7 +20,10 @@ export async function GET(req: NextRequest) {
     patientHasManagingDoctor(auth.patientId),
   ]);
 
-  return NextResponse.json({ medications, managedByDoctor });
+  return NextResponse.json({
+    medications: medications.map((m) => ({ ...m, times: effectiveTimes(m), customTimes: m.times.length > 0 })),
+    managedByDoctor,
+  });
 }
 
 export async function POST(req: NextRequest) {

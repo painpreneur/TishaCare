@@ -133,3 +133,4 @@ export * from "./invite";
 export * from "./cognitive";
 export * from "./events";
 export * from "./env";
+export * from "./medSchedule";

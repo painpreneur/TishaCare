@@ -26,6 +26,7 @@ Production. Их не должно быть ни на одной машине р
 | `APP_ENV` | `production` | `staging` | `local` |
 | `MINIAPP_DEV_BYPASS` | **запрещён** (падаем при старте) | разрешён | разрешён |
 | Напоминания | Vercel Cron | Vercel Cron | выкл.; `ENABLE_LOCAL_REMINDERS=1` для теста |
+| Приём препаратов (`/api/cron/med-slots`) | внешний пингер, каждые 5 мин | внешний пингер (по желанию) | `ENABLE_LOCAL_REMINDERS=1` (каждые 5 мин) |
 | Схема БД | `migrate deploy` авто в `vercel-build` | `migrate deploy` вручную (staging creds) | `migrate dev` / `db push` |
 
 Миграции БД — см. [DATABASE.md](DATABASE.md).
@@ -44,6 +45,20 @@ Production. Их не должно быть ни на одной машине р
   случае игнорируется.
 - `apps/bot/index.ts` — отказывается стартовать при `APP_ENV=production`
   (локальный polling вызвал бы `deleteWebhook` и перехватил боевой трафик).
+
+## Внешний пингер для напоминаний о приёме
+
+Vercel Hobby запускает cron раз в сутки, а напоминание о приёме препарата
+должно прийти во время приёма. Поэтому `/api/cron/med-slots` дёргает внешний
+сервис (cron-job.org, бесплатно):
+
+- URL: `https://<домен контура>/api/cron/med-slots`, метод `GET`;
+- расписание: каждые 5 минут;
+- заголовок `Authorization: Bearer <CRON_SECRET этого контура>`;
+- уведомления о сбоях: включить, на почту владельца.
+
+Обработчик идемпотентный: пропущенный или двойной вызов только сдвигает
+напоминание на один интервал. Ответ `{ ok, created, sent, snoozed, followUps, expired }`.
 
 ## Почему бот разделён
 

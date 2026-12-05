@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { bot } from "@/lib/bot";
 import {
   sendDueCheckinReminders,
-  sendDueMedReminders,
   sendDueEncounterReminders,
   sendDueReengagement,
 } from "@tishacare/bot-core";
@@ -15,11 +14,11 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const [checkins, medReminders, encounters, reengagement] = await Promise.all([
+  // Med-intake nudges are per dose time now: /api/cron/med-slots.
+  const [checkins, encounters, reengagement] = await Promise.all([
     sendDueCheckinReminders(bot.telegram),
-    sendDueMedReminders(bot.telegram),
     sendDueEncounterReminders(bot.telegram),
     sendDueReengagement(bot.telegram),
   ]);
-  return NextResponse.json({ ok: true, checkins, medReminders, encounters, reengagement });
+  return NextResponse.json({ ok: true, checkins, encounters, reengagement });
 }

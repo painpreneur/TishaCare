@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, recentSlots, formatLocalTime, localParts } from "@tishacare/db";
+import {
+  prisma,
+  recentSlots,
+  formatLocalTime,
+  localParts,
+  localToday,
+  addDays,
+  atLocalTime,
+  formatDay,
+  DEPOT_CHECK_TIME,
+} from "@tishacare/db";
+import { markDepotDone } from "@tishacare/bot-core";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
 import { bot } from "@/lib/bot";
 
@@ -10,6 +21,10 @@ import { bot } from "@/lib/bot";
 // row; a dose not yet sent by the bot then never gets a reminder.
 
 type Dose = {
+  /** oral dose | depot injection due (today or overdue) | depot tomorrow (heads-up only) */
+  kind: "oral" | "depot_due" | "depot_soon";
+  /** depot_due: the planned day, "DD.MM", when it is already past */
+  overdueSince?: string;
   medicationId: string;
   name: string;
   dosage: string;
@@ -26,7 +41,16 @@ async function loadDoses(patientId: string, now = new Date()) {
       timezone: true,
       medications: {
         where: { status: "active" },
-        select: { id: true, name: true, dosage: true, times: true, frequency: true, createdAt: true },
+        select: {
+          id: true,
+          name: true,
+          dosage: true,
+          times: true,
+          frequency: true,
+          createdAt: true,
+          form: true,
+          nextDoseOn: true,
+        },
         orderBy: { name: "asc" },
       },
     },
@@ -47,7 +71,30 @@ async function loadDoses(patientId: string, now = new Date()) {
   const statusOf = new Map(rows.map((r) => [`${r.medicationId}|${r.scheduledFor.toISOString()}`, r.status]));
 
   const doses: Dose[] = [];
+  const todayDay = localToday(tz, now);
   for (const m of patient.medications) {
+    if (m.form === "depot") {
+      if (!m.nextDoseOn) continue;
+      const at = atLocalTime(m.nextDoseOn, DEPOT_CHECK_TIME, tz);
+      const base = { medicationId: m.id, name: m.name, dosage: m.dosage, scheduledFor: at.toISOString() };
+      if (m.nextDoseOn.getTime() === addDays(todayDay, 1).getTime()) {
+        doses.push({ ...base, kind: "depot_soon", time: "завтра", day: "today", status: "pending" });
+      } else if (m.nextDoseOn.getTime() <= todayDay.getTime()) {
+        const row = await prisma.medicationIntake.findUnique({
+          where: { medicationId_scheduledFor: { medicationId: m.id, scheduledFor: at } },
+          select: { status: true },
+        });
+        doses.push({
+          ...base,
+          kind: "depot_due",
+          time: "укол",
+          day: "today",
+          status: row?.status ?? "pending",
+          overdueSince: m.nextDoseOn.getTime() < todayDay.getTime() ? formatDay(m.nextDoseOn) : undefined,
+        });
+      }
+      continue;
+    }
     for (const at of recentSlots(m, tz, now)) {
       if (at.getTime() < m.createdAt.getTime()) continue;
       const status = statusOf.get(`${m.id}|${at.toISOString()}`) ?? "pending";
@@ -55,6 +102,7 @@ async function loadDoses(patientId: string, now = new Date()) {
       // Yesterday only matters while something is still open there.
       if (day === "yesterday" && (status === "taken" || status === "skipped")) continue;
       doses.push({
+        kind: "oral",
         medicationId: m.id,
         name: m.name,
         dosage: m.dosage,
@@ -98,17 +146,36 @@ export async function POST(req: NextRequest) {
 
   const at = new Date(scheduledFor);
   const data = { status, respondedAt: new Date(), source: "miniapp", snoozedUntil: null };
+  if (dose?.kind === "depot_soon") {
+    return NextResponse.json({ error: "Укол завтра, отметить можно в день укола" }, { status: 400 });
+  }
   const intake = await prisma.medicationIntake.upsert({
     where: { medicationId_scheduledFor: { medicationId, scheduledFor: at } },
     update: data,
     create: { patientId: auth.patientId, medicationId, scheduledFor: at, ...data },
   });
 
+  if (dose?.kind === "depot_due") {
+    const next = status === "taken" ? await markDepotDone(intake.id, "miniapp") : null;
+    const tg = await prisma.patient.findUnique({ where: { id: auth.patientId }, select: { telegramId: true } });
+    if (intake.tgMessageId && tg?.telegramId) {
+      await bot.telegram
+        .editMessageText(
+          tg.telegramId,
+          intake.tgMessageId,
+          undefined,
+          status === "taken" ? "💉 Укол отмечен в приложении." : "Отмечено в приложении: укол пока не сделан."
+        )
+        .catch(() => {});
+    }
+    return NextResponse.json({ ok: true, status, next: next ? formatDay(next) : null });
+  }
+
   // If the bot already asked about this slot and it is now fully answered,
   // take the buttons off that message so it doesn't look open.
   if (intake.tgMessageId) {
     const slot = await prisma.medicationIntake.findMany({
-      where: { patientId: auth.patientId, scheduledFor: at },
+      where: { patientId: auth.patientId, scheduledFor: at, medication: { form: "oral" } },
       select: { status: true },
     });
     const patient = await prisma.patient.findUnique({

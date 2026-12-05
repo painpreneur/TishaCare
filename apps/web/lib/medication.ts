@@ -1,3 +1,5 @@
+import { parseDay } from "@tishacare/db/client";
+
 export const MED_STATUSES = ["active", "stopped", "switched"] as const;
 export type MedStatus = (typeof MED_STATUSES)[number];
 
@@ -43,4 +45,33 @@ export function tagsToLabels(tags: string | null | undefined): string[] {
 /** A report where the patient rated tolerability poorly. */
 export function isPoorlyTolerated(tolerability: number | null | undefined): boolean {
   return typeof tolerability === "number" && tolerability <= 2;
+}
+
+/**
+ * Validates the dose-schedule part of a medication POST body. Oral: positive
+ * integer `frequency`. Depot: `intervalDays` 7…120 and `nextDoseOn`
+ * "YYYY-MM-DD" (frequency is stored as 1).
+ */
+export function parseMedSchedule(body: {
+  form?: unknown;
+  frequency?: unknown;
+  intervalDays?: unknown;
+  nextDoseOn?: unknown;
+}):
+  | { ok: true; data: { form: string; frequency: number; intervalDays: number | null; nextDoseOn: Date | null } }
+  | { ok: false; error: string } {
+  if (body.form === "depot") {
+    const interval = Number(body.intervalDays);
+    const next = parseDay(body.nextDoseOn);
+    if (!Number.isInteger(interval) || interval < 7 || interval > 120) {
+      return { ok: false, error: "Интервал между уколами: от 7 до 120 дней" };
+    }
+    if (!next) return { ok: false, error: "Укажите дату следующего укола" };
+    return { ok: true, data: { form: "depot", frequency: 1, intervalDays: interval, nextDoseOn: next } };
+  }
+  const f = body.frequency;
+  if (typeof f !== "number" || !Number.isInteger(f) || f <= 0) {
+    return { ok: false, error: "Заполните название, дозировку и частоту" };
+  }
+  return { ok: true, data: { form: "oral", frequency: f, intervalDays: null, nextDoseOn: null } };
 }

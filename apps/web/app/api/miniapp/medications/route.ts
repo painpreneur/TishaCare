@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma, effectiveTimes } from "@tishacare/db";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
 import { patientHasManagingDoctor } from "@/lib/careLink";
+import { parseMedSchedule } from "@/lib/medication";
 
 const DOCTOR_OWNS_LIST = "Список препаратов ведёт ваш врач.";
 
@@ -36,13 +37,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: DOCTOR_OWNS_LIST }, { status: 403 });
   }
 
-  const { name, dosage, frequency } = await req.json();
-  if (!name?.trim() || !dosage?.trim() || !Number.isInteger(frequency) || frequency <= 0) {
+  const body = await req.json();
+  const { name, dosage } = body;
+  const schedule = parseMedSchedule(body);
+  if (!name?.trim() || !dosage?.trim()) {
     return NextResponse.json({ error: "Заполните название, дозировку и частоту (целое число)" }, { status: 400 });
   }
+  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
 
   const medication = await prisma.medication.create({
-    data: { patientId: auth.patientId, name: name.trim(), dosage: dosage.trim(), frequency },
+    data: { patientId: auth.patientId, name: name.trim(), dosage: dosage.trim(), ...schedule.data },
   });
 
   return NextResponse.json({ ok: true, medication });

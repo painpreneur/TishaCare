@@ -34,8 +34,9 @@ import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
 import WellbeingChart from "@/components/WellbeingChart";
 import { toWellbeingSeries } from "@/lib/wellbeing";
 import { intakeStats } from "@/lib/intakes";
+import { medScheduleLabel, formatDay } from "@tishacare/db";
 import { buildPatientInsights } from "@/lib/insights";
-import { assessPatient } from "@/lib/triage";
+import { assessPatient, DEPOT_OVERDUE_DAYS } from "@/lib/triage";
 import { doctorDamLine } from "@/lib/gamification";
 import { medsToNumber } from "@/lib/checkin";
 import { parseEmotions, emotionLabels } from "@/lib/thoughts";
@@ -111,7 +112,11 @@ export default async function PatientPage({
     }
   }
 
-  const wellbeingSeries = toWellbeingSeries(patient.checkIns, patient.sleepEntries, patient.medicationIntakes);
+  // Chart and adherence numbers are about daily tablets; depot injections have
+  // their own line on the course.
+  const depotIds = new Set(patient.medications.filter((m) => m.form === "depot").map((m) => m.id));
+  const oralIntakes = patient.medicationIntakes.filter((i) => !depotIds.has(i.medicationId));
+  const wellbeingSeries = toWellbeingSeries(patient.checkIns, patient.sleepEntries, oralIntakes);
   const insights = buildPatientInsights(patient.checkIns, patient.responses);
   const damLine = doctorDamLine(patient.checkIns, patient.responses);
 
@@ -121,7 +126,7 @@ export default async function PatientPage({
     checkIns: patient.checkIns,
     responses: patient.responses,
     medications: patient.medications.filter((m) => m.status === "active"),
-    intakes: patient.medicationIntakes,
+    intakes: oralIntakes,
   });
 
   // Per-course intake numbers for the last 30 days (bot / Mini App answers).
@@ -145,7 +150,7 @@ export default async function PatientPage({
       <li key={m.id}>
         <div className="encounter-head">
           <strong>
-            {m.name}, {m.dosage}, {m.frequency} раз/день
+            {m.name}, {m.dosage}, {medScheduleLabel(m)}
           </strong>
           <span className={`badge ${m.status === "active" ? "ok" : "warn"}`}>
             {MED_STATUS_LABEL[m.status as keyof typeof MED_STATUS_LABEL] ?? m.status}
@@ -161,7 +166,25 @@ export default async function PatientPage({
           {m.prescriberDoctor && ` (${m.prescriberDoctor.name})`}
           {m.reason && ` · ${m.reason}`}
         </p>
-        {(() => {
+        {m.form === "depot" && m.status === "active" && (() => {
+          const lastDone = patient.medicationIntakes
+            .filter((i) => i.medicationId === m.id && i.status === "taken")
+            .at(-1);
+          const late = m.nextDoseOn
+            ? Math.floor((Date.now() - m.nextDoseOn.getTime()) / (24 * 60 * 60 * 1000))
+            : null;
+          return (
+            <p className="encounter-field">
+              <span className="encounter-field-label">Уколы:</span>{" "}
+              {lastDone ? `последний ${lastDone.scheduledFor.toLocaleDateString("ru-RU")}` : "отметок пока нет"}
+              {m.nextDoseOn && ` · следующий ${formatDay(m.nextDoseOn)}`}
+              {late != null && late >= DEPOT_OVERDUE_DAYS && (
+                <span style={{ color: "#d64545" }}> · просрочен на {late} дн.</span>
+              )}
+            </p>
+          );
+        })()}
+        {m.form !== "depot" && (() => {
           const st = intakeStatsByMed.get(m.id);
           if (!st || st.total === 0) return null;
           return (

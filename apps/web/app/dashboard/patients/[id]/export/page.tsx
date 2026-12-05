@@ -5,6 +5,7 @@ import { patientAccessWhere } from "@/lib/patientAccess";
 import { describeResponse, QUESTIONNAIRE_MAX_SCORE } from "@/lib/questionnaireInterpret";
 import { summarizeCheckIns, moodWord } from "@/lib/patientRecord";
 import { intakeStats } from "@/lib/intakes";
+import { medScheduleLabel } from "@tishacare/db/client";
 import { buildPatientInsights } from "@/lib/insights";
 import { ENCOUNTER_FIELDS, ENCOUNTER_FIELD_LABEL, ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels } from "@/lib/medication";
@@ -216,7 +217,7 @@ export default async function PatientRecordExportPage({ params }: { params: { id
               <li key={m.id}>
                 <p className="record-entry-head">
                   <strong>
-                    {m.name}, {m.dosage}, {m.frequency} раз/день
+                    {m.name}, {m.dosage}, {medScheduleLabel(m)}
                   </strong>{" "}
                   · {MED_STATUS_LABEL[m.status as keyof typeof MED_STATUS_LABEL] ?? m.status}
                 </p>
@@ -229,7 +230,7 @@ export default async function PatientRecordExportPage({ params }: { params: { id
                 </p>
                 {(() => {
                   const st = intakeStats(m.intakes);
-                  if (st.total === 0) return null;
+                  if (st.total === 0 || m.form === "depot") return null;
                   return (
                     <p className="record-field">
                       <span className="record-field-label">Приём по отметкам:</span>{" "}

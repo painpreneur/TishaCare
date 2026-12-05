@@ -3,21 +3,31 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import DrugFields from "@/components/DrugFields";
+import DoseScheduleFields, {
+  EMPTY_SCHEDULE,
+  scheduleBody,
+  scheduleError,
+  type DoseSchedule,
+} from "@/components/DoseScheduleFields";
 
 export default function PrescribeMedication({ patientId }: { patientId: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [dosage, setDosage] = useState("");
-  const [frequency, setFrequency] = useState("");
+  const [schedule, setSchedule] = useState<DoseSchedule>(EMPTY_SCHEDULE);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    const freq = Number(frequency);
-    if (!name.trim() || !dosage.trim() || !Number.isInteger(freq) || freq <= 0) {
-      setError("Заполните название, дозировку и частоту");
+    if (!name.trim() || !dosage.trim()) {
+      setError("Заполните название и дозировку");
+      return;
+    }
+    const schedErr = scheduleError(schedule);
+    if (schedErr) {
+      setError(schedErr);
       return;
     }
     setSaving(true);
@@ -25,7 +35,7 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
     const res = await fetch(`/api/patients/${patientId}/medications`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, dosage, frequency: freq, reason }),
+      body: JSON.stringify({ name, dosage, reason, ...scheduleBody(schedule) }),
     });
     setSaving(false);
     if (!res.ok) {
@@ -35,7 +45,7 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
     }
     setName("");
     setDosage("");
-    setFrequency("");
+    setSchedule(EMPTY_SCHEDULE);
     setReason("");
     setOpen(false);
     router.refresh();
@@ -53,11 +63,8 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
     <div style={{ marginTop: 8 }}>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
-        <div className="field" style={{ flex: "0 0 100px" }}>
-          <label>Раз/день</label>
-          <input type="number" value={frequency} onChange={(e) => setFrequency(e.target.value)} />
-        </div>
       </div>
+      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
       <div className="field">
         <label>Показание</label>
         <input value={reason} onChange={(e) => setReason(e.target.value)} />

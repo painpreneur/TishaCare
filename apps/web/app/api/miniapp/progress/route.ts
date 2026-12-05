@@ -47,7 +47,8 @@ export async function GET(req: NextRequest) {
       select: { date: true, hours: true },
     }),
     prisma.medicationIntake.findMany({
-      where: { patientId: auth.patientId, scheduledFor: { gte: since } },
+      // Daily tablets only; depot injections aren't a per-day signal.
+      where: { patientId: auth.patientId, scheduledFor: { gte: since }, medication: { form: "oral" } },
       select: { medicationId: true, scheduledFor: true, status: true },
     }),
   ]);

@@ -4,6 +4,7 @@ import { ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels } from "@/lib/medication";
 import { parseEmotions, emotionLabels } from "@/lib/thoughts";
 import { INTAKE_STATUS_LABEL } from "@/lib/intakes";
+import { medScheduleLabel } from "@tishacare/db/client";
 
 // One CSV file with several flat sections, for import into a clinic EHR.
 // Excel-RU: `;` separator, UTF-8 with a BOM (the route adds the BOM).
@@ -56,6 +57,8 @@ interface RecordInput {
     name: string;
     dosage: string;
     frequency: number;
+    form: string;
+    intervalDays: number | null;
     status: string;
     startedAt: Date;
     endedAt: Date | null;
@@ -153,13 +156,13 @@ export function buildPatientRecordCsv(p: RecordInput): string {
   }
 
   section("Медикаменты");
-  lines.push(row(["Препарат", "Дозировка", "Раз/день", "Статус", "С", "По", "Назначил", "Показание", "Причина отмены"]));
+  lines.push(row(["Препарат", "Дозировка", "Как принимается", "Статус", "С", "По", "Назначил", "Показание", "Причина отмены"]));
   for (const m of p.medications) {
     lines.push(
       row([
         m.name,
         m.dosage,
-        m.frequency,
+        medScheduleLabel(m),
         MED_STATUS_LABEL[m.status as keyof typeof MED_STATUS_LABEL] ?? m.status,
         d(m.startedAt),
         m.endedAt ? d(m.endedAt) : "",

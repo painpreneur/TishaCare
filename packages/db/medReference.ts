@@ -11,6 +11,8 @@ export interface RefDrug {
   name: string;
   /** Available single-unit strengths, ascending. Free text on purpose. */
   dosages: string[];
+  /** Long-acting injection: typical days between injections (a default only). */
+  depotIntervalDays?: number;
 }
 
 export interface DrugGroup {
@@ -67,6 +69,25 @@ export const DRUG_GROUPS: DrugGroup[] = [
     ],
   },
   {
+    id: "depot",
+    label: "Пролонгированные (уколы)",
+    drugs: [
+      { name: "Палиперидона пальмитат", dosages: ["50 мг", "75 мг", "100 мг", "150 мг"], depotIntervalDays: 28 },
+      {
+        name: "Палиперидона пальмитат (3 мес.)",
+        dosages: ["175 мг", "263 мг", "350 мг", "525 мг"],
+        depotIntervalDays: 84,
+      },
+      { name: "Арипипразол пролонг.", dosages: ["300 мг", "400 мг"], depotIntervalDays: 28 },
+      { name: "Рисперидон пролонг.", dosages: ["25 мг", "37,5 мг", "50 мг"], depotIntervalDays: 14 },
+      { name: "Оланзапина памоат", dosages: ["210 мг", "300 мг", "405 мг"], depotIntervalDays: 28 },
+      { name: "Галоперидола деканоат", dosages: ["50 мг", "100 мг"], depotIntervalDays: 28 },
+      { name: "Флупентиксола деканоат", dosages: ["20 мг", "40 мг"], depotIntervalDays: 14 },
+      { name: "Зуклопентиксола деканоат", dosages: ["200 мг"], depotIntervalDays: 14 },
+      { name: "Флуфеназина деканоат", dosages: ["25 мг"], depotIntervalDays: 21 },
+    ],
+  },
+  {
     id: "anxiolytics",
     label: "Противотревожные",
     drugs: [
@@ -101,4 +122,24 @@ for (const group of DRUG_GROUPS) {
 /** Look a drug up by exact name (case-insensitive). */
 export function findRefDrug(name: string): { group: DrugGroup; drug: RefDrug } | undefined {
   return BY_NAME.get(name.trim().toLowerCase());
+}
+
+/** Interval presets for long-acting injections, in days. */
+export const DEPOT_INTERVALS: { days: number; label: string }[] = [
+  { days: 14, label: "раз в 2 недели" },
+  { days: 21, label: "раз в 3 недели" },
+  { days: 28, label: "раз в 4 недели" },
+  { days: 42, label: "раз в 6 недель" },
+  { days: 56, label: "раз в 8 недель" },
+  { days: 84, label: "раз в 3 месяца" },
+];
+
+export function depotIntervalLabel(days: number | null | undefined): string {
+  if (!days) return "укол";
+  return DEPOT_INTERVALS.find((i) => i.days === days)?.label ?? `раз в ${days} дн.`;
+}
+
+/** "200 мг, 2 раз/день" or "100 мг, укол раз в 4 недели". */
+export function medScheduleLabel(m: { form?: string | null; frequency: number; intervalDays?: number | null }): string {
+  return m.form === "depot" ? `укол ${depotIntervalLabel(m.intervalDays)}` : `${m.frequency} раз/день`;
 }

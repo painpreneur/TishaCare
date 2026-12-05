@@ -1,6 +1,16 @@
 import { Telegraf, Markup } from "telegraf";
 import type { Telegram } from "telegraf";
-import { prisma, recentSlots, formatLocalTime } from "@tishacare/db";
+import {
+  prisma,
+  recentSlots,
+  formatLocalTime,
+  localToday,
+  addDays,
+  atLocalTime,
+  formatDay,
+  DEPOT_NOTICE_TIME,
+  DEPOT_CHECK_TIME,
+} from "@tishacare/db";
 import { openMiniAppKeyboard } from "./menu";
 
 // Per-dose "time to take your meds" nudges. `runMedSlots` is driven by
@@ -80,7 +90,7 @@ const slotInclude = {
 } as const;
 
 export async function runMedSlots(telegram: Telegram, now = new Date()) {
-  const stats = { created: 0, sent: 0, snoozed: 0, followUps: 0, expired: 0 };
+  const stats = { created: 0, sent: 0, snoozed: 0, followUps: 0, expired: 0, depot: { notices: 0, checks: 0, expired: 0 } };
 
   // 1. Materialise due doses.
   const patients = await prisma.patient.findMany({
@@ -89,7 +99,7 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
       id: true,
       timezone: true,
       medications: {
-        where: { status: "active" },
+        where: { status: "active", form: "oral" },
         select: { id: true, times: true, frequency: true, createdAt: true },
       },
     },
@@ -116,7 +126,7 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
       sentAt: null,
       scheduledFor: { gt: new Date(now.getTime() - SEND_WINDOW), lte: now },
       patient: { medReminderEnabled: true },
-      medication: { status: "active" },
+      medication: { status: "active", form: "oral" },
     },
     include: slotInclude,
     orderBy: { medication: { name: "asc" } },
@@ -137,7 +147,7 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
 
   // 3a. Snoozed slots whose 30 minutes are up. Counts as the one follow-up.
   const snoozed = await prisma.medicationIntake.findMany({
-    where: { status: "pending", snoozedUntil: { lte: now } },
+    where: { status: "pending", snoozedUntil: { lte: now }, medication: { form: "oral" } },
     include: slotInclude,
     orderBy: { medication: { name: "asc" } },
   });
@@ -164,7 +174,7 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
       snoozedUntil: null,
       scheduledFor: { gt: new Date(now.getTime() - NO_ANSWER_AFTER) },
       patient: { medReminderEnabled: true },
-      medication: { status: "active" },
+      medication: { status: "active", form: "oral" },
     },
     include: slotInclude,
   });
@@ -188,10 +198,10 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
   // stopped) are just dropped: there was nothing to answer.
   const cutoff = new Date(now.getTime() - NO_ANSWER_AFTER);
   await prisma.medicationIntake.deleteMany({
-    where: { status: "pending", sentAt: null, scheduledFor: { lte: cutoff } },
+    where: { status: "pending", sentAt: null, scheduledFor: { lte: cutoff }, medication: { form: "oral" } },
   });
   const stale = await prisma.medicationIntake.findMany({
-    where: { status: "pending", scheduledFor: { lte: cutoff } },
+    where: { status: "pending", scheduledFor: { lte: cutoff }, medication: { form: "oral" } },
     include: slotInclude,
   });
   for (const slot of groupBySlot(stale)) {
@@ -210,7 +220,125 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
     );
   }
 
+  stats.depot = await runDepot(telegram, now);
   return stats;
+}
+
+// ---- Depot injections ------------------------------------------------------
+// No daily nudges. The evening before nextDoseOn: a heads-up (no buttons). On
+// the day from DEPOT_CHECK_TIME: one "done?" question. Unanswered for
+// DEPOT_NO_ANSWER_AFTER: no_answer, and the course shows as overdue until the
+// injection is marked.
+
+const DEPOT_SEND_WINDOW = 36 * 60 * MIN;
+const DEPOT_NO_ANSWER_AFTER = 36 * 60 * MIN;
+
+const depotKeyboard = (id: string) =>
+  Markup.inlineKeyboard([
+    [Markup.button.callback("💉 Сделан", `mi:dt:${id}`)],
+    [Markup.button.callback("Перенесли", `mi:dm:${id}`), Markup.button.callback("Не сделан", `mi:dx:${id}`)],
+  ]);
+
+async function runDepot(telegram: Telegram, now: Date) {
+  const out = { notices: 0, checks: 0, expired: 0 };
+  const meds = await prisma.medication.findMany({
+    where: {
+      status: "active",
+      form: "depot",
+      nextDoseOn: { not: null },
+      patient: { medReminderEnabled: true, telegramId: { not: null }, consentAt: { not: null } },
+    },
+    include: { patient: { select: { id: true, telegramId: true, timezone: true, medReminderDiscreet: true } } },
+  });
+
+  for (const m of meds) {
+    const p = m.patient;
+    const due = m.nextDoseOn as Date;
+    const today = localToday(p.timezone, now);
+    const label = p.medReminderDiscreet ? "" : `: ${m.name}, ${m.dosage}`;
+
+    // Evening-before heads-up, once per date.
+    const noticeAt = atLocalTime(addDays(due, -1), DEPOT_NOTICE_TIME, p.timezone);
+    if (
+      due.getTime() === addDays(today, 1).getTime() &&
+      now >= noticeAt &&
+      m.depotNoticeFor?.getTime() !== due.getTime()
+    ) {
+      const claimed = await prisma.medication.updateMany({
+        where: { id: m.id, OR: [{ depotNoticeFor: null }, { depotNoticeFor: { not: due } }] },
+        data: { depotNoticeFor: due },
+      });
+      if (claimed.count > 0 && p.telegramId) {
+        await telegram
+          .sendMessage(p.telegramId, `Завтра по плану укол 💉${label}. Не забудьте про запись.`)
+          .catch(() => {});
+        out.notices++;
+      }
+    }
+
+    // On the day: the "done?" question.
+    const checkAt = atLocalTime(due, DEPOT_CHECK_TIME, p.timezone);
+    if (now >= checkAt && now.getTime() - checkAt.getTime() < DEPOT_SEND_WINDOW) {
+      await prisma.medicationIntake.createMany({
+        data: [{ patientId: p.id, medicationId: m.id, scheduledFor: checkAt }],
+        skipDuplicates: true,
+      });
+      const intake = await prisma.medicationIntake.findUnique({
+        where: { medicationId_scheduledFor: { medicationId: m.id, scheduledFor: checkAt } },
+      });
+      if (intake && intake.status === "pending" && !intake.sentAt) {
+        const claimed = await prisma.medicationIntake.updateMany({
+          where: { id: intake.id, sentAt: null },
+          data: { sentAt: now },
+        });
+        if (claimed.count > 0 && p.telegramId) {
+          const msg = await telegram
+            .sendMessage(p.telegramId, `Сегодня по плану укол 💉${label}. Сделали?`, depotKeyboard(intake.id))
+            .catch(() => null);
+          if (msg) {
+            await prisma.medicationIntake.update({ where: { id: intake.id }, data: { tgMessageId: msg.message_id } });
+            out.checks++;
+          }
+        }
+      }
+    }
+  }
+
+  // Close unanswered day-of questions.
+  const stale = await prisma.medicationIntake.findMany({
+    where: {
+      status: "pending",
+      medication: { form: "depot" },
+      scheduledFor: { lte: new Date(now.getTime() - DEPOT_NO_ANSWER_AFTER) },
+    },
+    include: { patient: { select: { telegramId: true } } },
+  });
+  for (const i of stale) {
+    await prisma.medicationIntake.update({ where: { id: i.id }, data: { status: "no_answer" } });
+    out.expired++;
+    await dropKeyboard(
+      telegram,
+      i.patient.telegramId,
+      i.tgMessageId,
+      "Укол без отметки. Когда сделаете, отметьте в приложении."
+    );
+  }
+  return out;
+}
+
+/** Marks a depot injection done today and moves nextDoseOn one interval on. */
+export async function markDepotDone(intakeId: string, source: "bot" | "miniapp") {
+  const intake = await prisma.medicationIntake.update({
+    where: { id: intakeId },
+    data: { status: "taken", respondedAt: new Date(), source },
+    include: { medication: true, patient: { select: { timezone: true } } },
+  });
+  const m = intake.medication;
+  const next = m.intervalDays ? addDays(localToday(intake.patient.timezone), m.intervalDays) : null;
+  if (next) {
+    await prisma.medication.update({ where: { id: m.id }, data: { nextDoseOn: next, depotNoticeFor: null } });
+  }
+  return next;
 }
 
 // ---- Button handlers -------------------------------------------------------
@@ -225,7 +353,7 @@ async function loadSlot(intakeId: string, telegramId: string) {
   });
   if (!first || first.patient.telegramId !== telegramId) return null;
   const intakes = await prisma.medicationIntake.findMany({
-    where: { patientId: first.patientId, scheduledFor: first.scheduledFor },
+    where: { patientId: first.patientId, scheduledFor: first.scheduledFor, medication: { form: "oral" } },
     include: { medication: { select: { name: true, dosage: true } } },
     orderBy: { medication: { name: "asc" } },
   });
@@ -312,6 +440,67 @@ export function registerMedReminders(bot: Telegraf) {
     }
     const view = perDrugView(fresh);
     return ctx.editMessageText(view.text, view.keyboard);
+  });
+
+  // Depot: done / skipped / moved (+k days).
+  bot.action(/^mi:d([txm]):(\w+)(?::(\d+))?$/, async (ctx) => {
+    const [, act, id] = ctx.match;
+    const intake = await prisma.medicationIntake.findUnique({
+      where: { id },
+      include: { patient: { select: { telegramId: true, timezone: true } }, medication: true },
+    });
+    if (!intake || intake.patient.telegramId !== String(ctx.from.id) || intake.medication.form !== "depot") {
+      await ctx.answerCbQuery("Это напоминание уже неактуально");
+      return;
+    }
+    const open = openMiniAppKeyboard("/miniapp/medications") ?? undefined;
+    if (act === "t") {
+      const next = await markDepotDone(id, "bot");
+      await ctx.answerCbQuery("Записал");
+      return ctx.editMessageText(
+        `💉 Записал: укол сделан.${next ? ` Следующий по плану ${formatDay(next)}, напомню накануне.` : ""}`,
+        open
+      );
+    }
+    if (act === "x") {
+      await prisma.medicationIntake.update({
+        where: { id },
+        data: { status: "skipped", respondedAt: new Date(), source: "bot" },
+      });
+      await ctx.answerCbQuery("Записал");
+      return ctx.editMessageText("Записал: укол пока не сделан. Когда сделаете, отметьте в приложении.", open);
+    }
+    // "Перенесли": pick how far.
+    await ctx.answerCbQuery();
+    return ctx.editMessageText(
+      "На когда перенесли укол?",
+      Markup.inlineKeyboard([
+        [1, 2, 3, 7].map((k) => Markup.button.callback(k === 1 ? "Завтра" : `+${k} дн.`, `mi:dp:${id}:${k}`)),
+      ])
+    );
+  });
+
+  bot.action(/^mi:dp:(\w+):(\d+)$/, async (ctx) => {
+    const [, id, k] = ctx.match;
+    const intake = await prisma.medicationIntake.findUnique({
+      where: { id },
+      include: { patient: { select: { telegramId: true, timezone: true } } },
+    });
+    if (!intake || intake.patient.telegramId !== String(ctx.from.id) || intake.status === "taken") {
+      await ctx.answerCbQuery("Это напоминание уже неактуально");
+      return;
+    }
+    const next = addDays(localToday(intake.patient.timezone), Math.min(30, Number(k)));
+    await prisma.$transaction([
+      prisma.medication.update({
+        where: { id: intake.medicationId },
+        data: { nextDoseOn: next, depotNoticeFor: null },
+      }),
+      // A moved injection was not due that day: no record of a "miss".
+      prisma.medicationIntake.delete({ where: { id } }),
+    ]);
+    await ctx.answerCbQuery("Перенёс");
+    return ctx.editMessageText(`Перенёс укол на ${formatDay(next)}. Напомню накануне.`);
   });
 
   // Legacy buttons (mr:*) from the old once-a-day nudge may still sit in chats.

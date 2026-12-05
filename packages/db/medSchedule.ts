@@ -1,0 +1,103 @@
+// Intake-time helpers shared by the med-slots cron (bot-core) and the Mini App.
+// Times are local "HH:MM" strings in the patient's IANA timezone.
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+export const DEFAULT_TIMEZONE = "Europe/Moscow";
+
+/** Sensible defaults when the patient hasn't picked times for a drug. */
+export function defaultTimes(frequency: number): string[] {
+  switch (frequency) {
+    case 1:
+      return ["21:00"];
+    case 2:
+      return ["09:00", "21:00"];
+    case 3:
+      return ["09:00", "14:00", "21:00"];
+    case 4:
+      return ["08:00", "12:00", "16:00", "21:00"];
+    default:
+      // 5+ times a day is unusual for psychiatric meds; spread over waking hours.
+      return Array.from({ length: Math.max(1, frequency) }, (_, i) => {
+        const h = 8 + Math.round((i * 14) / Math.max(1, frequency - 1));
+        return `${String(h).padStart(2, "0")}:00`;
+      });
+  }
+}
+
+export function isValidTime(t: unknown): t is string {
+  return typeof t === "string" && TIME_RE.test(t);
+}
+
+export function isValidTimezone(tz: unknown): tz is string {
+  if (typeof tz !== "string" || !tz) return false;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The times actually used for a medication: its own, else frequency defaults. */
+export function effectiveTimes(med: { times: string[]; frequency: number }): string[] {
+  const own = med.times.filter(isValidTime);
+  const list = own.length > 0 ? own : defaultTimes(med.frequency);
+  return Array.from(new Set(list)).sort();
+}
+
+/** Local calendar parts of `at` in `tz`. */
+export function localParts(at: Date, tz: string) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(at);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute") };
+}
+
+/**
+ * UTC instant for a wall-clock time on a local date in `tz`. Two-pass offset
+ * correction, so it is right across DST changes (except inside a skipped hour,
+ * where it lands an hour off; fine for a reminder).
+ */
+export function zonedToUtc(year: number, month: number, day: number, hhmm: string, tz: string): Date {
+  const [h, m] = hhmm.split(":").map(Number);
+  const wall = Date.UTC(year, month - 1, day, h, m);
+  let guess = wall;
+  for (let i = 0; i < 2; i++) {
+    const p = localParts(new Date(guess), tz);
+    const seen = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+    guess += wall - seen;
+  }
+  return new Date(guess);
+}
+
+/** Local "HH:MM" of an instant in `tz`, for message text. */
+export function formatLocalTime(at: Date, tz: string): string {
+  const p = localParts(at, tz);
+  return `${String(p.hour).padStart(2, "0")}:${String(p.minute).padStart(2, "0")}`;
+}
+
+/**
+ * UTC instants of every intake of `med` on the patient's local "today" and
+ * "yesterday" (yesterday covers a late-evening slot when the cron runs just
+ * after local midnight).
+ */
+export function recentSlots(
+  med: { times: string[]; frequency: number },
+  tz: string,
+  now: Date
+): Date[] {
+  const out: Date[] = [];
+  for (const back of [1, 0]) {
+    const p = localParts(new Date(now.getTime() - back * 86_400_000), tz);
+    for (const t of effectiveTimes(med)) out.push(zonedToUtc(p.year, p.month, p.day, t, tz));
+  }
+  return out;
+}

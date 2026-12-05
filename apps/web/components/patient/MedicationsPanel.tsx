@@ -27,6 +27,9 @@ interface Medication {
   startedAt: string;
   endedAt: string | null;
   reports: Report[];
+  // Effective intake times ("HH:MM"): the patient's own, else frequency defaults.
+  times: string[];
+  customTimes: boolean;
 }
 
 const d = (iso: string) => new Date(iso).toLocaleDateString("ru-RU");
@@ -66,6 +69,9 @@ export default function MedicationsPanel() {
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [reminderOn, setReminderOn] = useState<boolean | null>(null);
+  const [discreet, setDiscreet] = useState(true);
+  const [timesFor, setTimesFor] = useState<string | null>(null);
+  const [draftTimes, setDraftTimes] = useState<string[]>([]);
 
   function load() {
     fetch("/api/miniapp/medications", { headers: miniAppAuthHeaders() })
@@ -81,18 +87,48 @@ export default function MedicationsPanel() {
   useEffect(() => {
     fetch("/api/miniapp/med-reminders", { headers: miniAppAuthHeaders() })
       .then((r) => r.json())
-      .then((d) => setReminderOn(!!d.enabled))
+      .then((d) => {
+        setReminderOn(!!d.enabled);
+        setDiscreet(d.discreet !== false);
+      })
       .catch(() => setReminderOn(false));
   }, []);
 
-  async function toggleReminder(next: boolean) {
-    setReminderOn(next);
+  async function saveReminder(patch: { enabled?: boolean; discreet?: boolean }) {
+    // The device's timezone rides along, so intake times are in the patient's
+    // local time even if they travel.
+    let timezone: string | undefined;
+    try {
+      timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {}
     const res = await fetch("/api/miniapp/med-reminders", {
       method: "PUT",
       headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
-      body: JSON.stringify({ enabled: next }),
+      body: JSON.stringify({ ...patch, timezone }),
     });
-    if (!res.ok) setReminderOn(!next);
+    return res.ok;
+  }
+
+  async function toggleReminder(next: boolean) {
+    setReminderOn(next);
+    if (!(await saveReminder({ enabled: next }))) setReminderOn(!next);
+  }
+
+  async function toggleDiscreet(next: boolean) {
+    setDiscreet(next);
+    if (!(await saveReminder({ discreet: next }))) setDiscreet(!next);
+  }
+
+  function editTimes(m: Medication) {
+    setTimesFor(timesFor === m.id ? null : m.id);
+    setDraftTimes(m.times);
+  }
+
+  async function saveTimes(id: string, times: string[]) {
+    if (await api(`/api/miniapp/medications/${id}/times`, { times }, "PUT")) {
+      setTimesFor(null);
+      load();
+    }
   }
 
   async function api(path: string, body?: unknown, method = "POST") {
@@ -164,6 +200,59 @@ export default function MedicationsPanel() {
           {m.endedAt && ` по ${d(m.endedAt)}`}
           {m.reason && ` · ${m.reason}`}
         </div>
+        {m.status === "active" && (
+          <div className="hint">
+            Приём в {m.times.join(", ")}{" "}
+            <button className="link-btn" onClick={() => editTimes(m)}>
+              {timesFor === m.id ? "Свернуть" : "Изменить время"}
+            </button>
+          </div>
+        )}
+        {timesFor === m.id && (
+          <div style={{ margin: "6px 0 8px" }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {draftTimes.map((t, i) => (
+                <span key={i} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <input
+                    type="time"
+                    value={t}
+                    onChange={(e) =>
+                      setDraftTimes((prev) => prev.map((x, j) => (j === i ? e.target.value : x)))
+                    }
+                    style={{ width: 110 }}
+                  />
+                  {draftTimes.length > 1 && (
+                    <button
+                      className="link-btn"
+                      aria-label="Убрать время"
+                      onClick={() => setDraftTimes((prev) => prev.filter((_, j) => j !== i))}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </span>
+              ))}
+              {draftTimes.length < 6 && (
+                <button className="link-btn" onClick={() => setDraftTimes((prev) => [...prev, "12:00"])}>
+                  + время
+                </button>
+              )}
+            </div>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button
+                className="btn-primary btn-inline"
+                onClick={() => saveTimes(m.id, draftTimes.filter(Boolean))}
+              >
+                Сохранить
+              </button>
+              {m.customTimes && (
+                <button className="link-btn" onClick={() => saveTimes(m.id, [])}>
+                  По умолчанию
+                </button>
+              )}
+            </div>
+          </div>
+        )}
         {last && (
           <div className="hint">
             Переносимость {last.tolerability ?? "?"}/5, польза {last.perceivedBenefit ?? "?"}/5
@@ -333,11 +422,18 @@ export default function MedicationsPanel() {
             disabled={reminderOn === null}
             onChange={(e) => toggleReminder(e.target.checked)}
           />
-          <span>Напоминать в боте раз в день</span>
+          <span>Напоминать в боте во время приёма</span>
         </label>
+        {reminderOn && (
+          <label className="med-reminder-toggle" style={{ marginTop: 8 }}>
+            <input type="checkbox" checked={discreet} onChange={(e) => toggleDiscreet(e.target.checked)} />
+            <span>Не показывать названия препаратов в уведомлении</span>
+          </label>
+        )}
         <p className="hint" style={{ marginTop: 6 }}>
-          Приходит вечером вместе с напоминанием отметиться. В напоминании можно сразу отметить
-          приём и настроение.
+          Бот напишет в указанное у препарата время. Отметить приём можно прямо в сообщении, одной
+          кнопкой. Уведомление видно на заблокированном экране, поэтому по умолчанию названия
+          скрыты.
         </p>
       </div>
     </div>

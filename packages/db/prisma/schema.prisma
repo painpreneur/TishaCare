@@ -143,10 +143,16 @@ model Patient {
   anamnesisUpdatedAt   DateTime?
   anamnesisUpdatedById String?
 
-  // Opt-in daily "did you take your meds?" nudge in the bot. Delivered with the
-  // evening check-in reminder (once a day — Vercel Hobby crons run daily); a
-  // tap records a check-in with medsStatus + mood.
+  // Opt-in "time to take your meds" nudges in the bot, one per intake time
+  // (Medication.times). Driven by /api/cron/med-slots, which an external pinger
+  // hits every few minutes; each answer is a MedicationIntake row.
   medReminderEnabled Boolean @default(false)
+  // Hide drug names in the push text: the notification preview is visible on a
+  // locked screen. Names show only once the patient opens the per-drug view.
+  medReminderDiscreet Boolean @default(true)
+  // IANA zone the intake times are in. Captured from the Mini App when the
+  // patient turns reminders on.
+  timezone String @default("Europe/Moscow")
 
   // Opt-out (default on) for the check-in nudges in the bot: the daily
   // "not checked in yet today" reminder and the gentler "we haven't heard from
@@ -163,6 +169,7 @@ model Patient {
   questionnaireDrafts QuestionnaireDraft[]
   medications        Medication[]
   medicationReports  MedicationReport[]
+  medicationIntakes  MedicationIntake[]
   thoughts           Thought[]
   patientSessions    PatientSession[]
   milestones         PatientMilestone[]
@@ -406,12 +413,46 @@ model Medication {
   startedAt      DateTime  @default(now())
   endedAt        DateTime?
   createdAt      DateTime  @default(now())
+  // Local "HH:MM" intake times in the patient's timezone. Empty = derived from
+  // `frequency` (packages/db/medSchedule.ts defaultTimes).
+  times          String[]  @default([])
 
   patient          Patient            @relation(fields: [patientId], references: [id])
   prescriberDoctor Doctor?            @relation(fields: [prescriberDoctorId], references: [id])
   reports          MedicationReport[]
+  intakes          MedicationIntake[]
 
   @@index([patientId])
+}
+
+// One scheduled dose. Created by the med-slots cron when its time comes, then
+// answered from the bot (or later from the Mini App). `no_answer` means the
+// patient never replied: missing data, NOT a missed dose.
+model MedicationIntake {
+  id           String    @id @default(cuid())
+  patientId    String
+  medicationId String
+  scheduledFor DateTime
+  // pending | taken | skipped | no_answer
+  status       String    @default("pending")
+  sentAt       DateTime?
+  // The single follow-up nudge, if one went out.
+  remindedAt   DateTime?
+  // "Через 30 мин": the cron re-sends once this passes.
+  snoozedUntil DateTime?
+  respondedAt  DateTime?
+  // bot | miniapp
+  source       String?
+  // The bot message carrying this slot's buttons, to edit it later.
+  tgMessageId  Int?
+  createdAt    DateTime  @default(now())
+
+  patient    Patient    @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@unique([medicationId, scheduledFor])
+  @@index([patientId, scheduledFor])
+  @@index([status, scheduledFor])
 }
 
 // Patient's own account of how a medication is going. Surfaces on the doctor's

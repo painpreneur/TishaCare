@@ -177,6 +177,26 @@ model Patient {
   safetyPlan         SafetyPlan?
   sleepEntries       SleepEntry[]
   doctorNotes        DoctorNote[]
+  diagnoses          PatientDiagnosis[]
+}
+
+// Structured diagnoses by ICD-10, edited with the anamnesis. `name` is stored,
+// not looked up: it is prefilled from the reference (apps/web/lib/icd10.ts) and
+// the doctor may refine it, e.g. for a five-character code like F25.21 that the
+// reference only knows down to F25.2. One row per code; at most one `primary`.
+model PatientDiagnosis {
+  id          String   @id @default(cuid())
+  patientId   String
+  code        String
+  name        String
+  primary     Boolean  @default(false)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  createdById String?
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, code])
 }
 
 // A short one-way message from a doctor to a patient (not a chat). The patient

@@ -13,6 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
     include: {
+      diagnoses: { orderBy: { position: "asc" }, select: { code: true, name: true, primary: true } },
       checkIns: { orderBy: { date: "asc" } },
       sleepEntries: { orderBy: { date: "asc" } },
       responses: { include: { questionnaire: true }, orderBy: { completedAt: "asc" } },
@@ -33,6 +34,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     name: patient.name,
     birthDate: patient.birthDate,
     anamnesis: patient.anamnesis,
+    diagnoses: patient.diagnoses,
     checkIns: patient.checkIns,
     sleepEntries: patient.sleepEntries,
     responses: patient.responses,

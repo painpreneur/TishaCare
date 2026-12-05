@@ -29,6 +29,7 @@ interface RecordInput {
   name: string;
   birthDate: Date | null;
   anamnesis: string | null;
+  diagnoses: { code: string; name: string; primary: boolean }[];
   checkIns: {
     date: Date;
     mood: number;
@@ -114,6 +115,12 @@ export function buildPatientRecordCsv(p: RecordInput): string {
   lines.push(row(["Лечащий врач", p.doctor.name + (p.doctor.clinic ? `, ${p.doctor.clinic.name}` : "")]));
   lines.push(row(["Выгрузка сформирована", `${d(new Date())} ${t(new Date())}`]));
   if (p.anamnesis) lines.push(row(["Анамнез", p.anamnesis]));
+
+  if (p.diagnoses.length) {
+    section("Диагнозы (МКБ-10)");
+    lines.push(row(["Код", "Диагноз", "Основной"]));
+    for (const dx of p.diagnoses) lines.push(row([dx.code, dx.name, dx.primary ? "да" : ""]));
+  }
 
   section("Чек-ины");
   lines.push(row(["Дата", "Время", "Настроение (-2..2)", "Состояние", "Энергия (1..5)", "Сон, ч", "Препараты", "Заметка"]));

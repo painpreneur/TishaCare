@@ -32,6 +32,7 @@ export default async function PatientRecordExportPage({ params }: { params: { id
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
     include: {
+      diagnoses: { orderBy: { position: "asc" }, select: { code: true, name: true, primary: true } },
       checkIns: { orderBy: { date: "asc" } },
       responses: { include: { questionnaire: true }, orderBy: { completedAt: "asc" } },
       medications: {
@@ -103,11 +104,32 @@ export default async function PatientRecordExportPage({ params }: { params: { id
 
       <section className="record-section">
         <h2>Анамнез</h2>
+        {patient.diagnoses.length > 0 && (
+          <table className="record-table">
+            <thead>
+              <tr>
+                <th>Код МКБ-10</th>
+                <th>Диагноз</th>
+              </tr>
+            </thead>
+            <tbody>
+              {patient.diagnoses.map((d) => (
+                <tr key={d.code}>
+                  <td>{d.code}</td>
+                  <td>
+                    {d.name}
+                    {d.primary ? " (основной)" : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
         {patient.anamnesis ? (
           <p className="record-text">{patient.anamnesis}</p>
-        ) : (
+        ) : patient.diagnoses.length === 0 ? (
           <p className="record-empty">Не заполнен</p>
-        )}
+        ) : null}
         {patient.anamnesisUpdatedAt && (
           <p className="record-note">Обновлён {fullDate(patient.anamnesisUpdatedAt)}</p>
         )}

@@ -69,6 +69,7 @@ export default async function PatientPage({
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
     include: {
+      diagnoses: { orderBy: { position: "asc" }, select: { code: true, name: true, primary: true } },
       careLinks: {
         where: { doctorId: doctor.id, status: { in: [...DOCTOR_VISIBLE_STATUSES] } },
         select: { id: true },
@@ -356,11 +357,18 @@ export default async function PatientPage({
     ? `приём ↔ ${medsCorrelations[0].label}: ${describeCorrelation(medsCorrelations[0].result.r)} связь`
     : "";
 
-  const anamnesisSummary = patient.anamnesisUpdatedAt
-    ? `обновлён ${fmtD(patient.anamnesisUpdatedAt)}`
-    : patient.anamnesis
-      ? "заполнен"
-      : "не заполнен";
+  const primaryDx = patient.diagnoses.find((d) => d.primary) ?? patient.diagnoses[0] ?? null;
+  const dxCodes = patient.diagnoses.map((d) => d.code).join(", ");
+  const anamnesisSummary = [
+    dxCodes || null,
+    patient.anamnesisUpdatedAt
+      ? `обновлён ${fmtD(patient.anamnesisUpdatedAt)}`
+      : patient.anamnesis || dxCodes
+        ? "заполнен"
+        : "не заполнен",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   const medsSummary =
     patient.medications.length === 0
@@ -407,6 +415,11 @@ export default async function PatientPage({
           )}
         </div>
       </div>
+      {primaryDx && (
+        <p className="dx-header">
+          <span className="dx-code">{primaryDx.code}</span> {primaryDx.name}
+        </p>
+      )}
       {damLine && (
         <p className="hint" style={{ marginTop: -6 }}>
           {damLine}
@@ -646,6 +659,7 @@ export default async function PatientPage({
               patientId={patient.id}
               anamnesis={patient.anamnesis}
               birthDate={patient.birthDate ? patient.birthDate.toISOString().slice(0, 10) : null}
+              diagnoses={patient.diagnoses}
               readOnly={licenseInactive}
             />
             {patient.anamnesisUpdatedAt && (

@@ -4,6 +4,7 @@ import { getCurrentDoctor } from "@/lib/session";
 import { patientAccessWhere } from "@/lib/patientAccess";
 import { describeResponse, QUESTIONNAIRE_MAX_SCORE } from "@/lib/questionnaireInterpret";
 import { summarizeCheckIns, moodWord } from "@/lib/patientRecord";
+import { intakeStats } from "@/lib/intakes";
 import { buildPatientInsights } from "@/lib/insights";
 import { ENCOUNTER_FIELDS, ENCOUNTER_FIELD_LABEL, ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels } from "@/lib/medication";
@@ -38,6 +39,7 @@ export default async function PatientRecordExportPage({ params }: { params: { id
         include: {
           reports: { orderBy: { date: "desc" } },
           prescriberDoctor: { select: { name: true } },
+          intakes: { select: { medicationId: true, scheduledFor: true, status: true } },
         },
       },
       thoughts: { orderBy: { createdAt: "desc" } },
@@ -225,6 +227,17 @@ export default async function PatientRecordExportPage({ params }: { params: { id
                   {m.prescriberDoctor ? ` (${m.prescriberDoctor.name})` : ""}
                   {m.reason ? ` · ${m.reason}` : ""}
                 </p>
+                {(() => {
+                  const st = intakeStats(m.intakes);
+                  if (st.total === 0) return null;
+                  return (
+                    <p className="record-field">
+                      <span className="record-field-label">Приём по отметкам:</span>{" "}
+                      {st.takenPct != null ? `принято ${st.takenPct}%` : "нет отметок"} · отмечено{" "}
+                      {st.answeredPct}% приёмов ({st.taken + st.skipped} из {st.total})
+                    </p>
+                  );
+                })()}
                 {m.status !== "active" && m.stopReason && (
                   <p className="record-field">
                     <span className="record-field-label">Причина отмены:</span> {m.stopReason}

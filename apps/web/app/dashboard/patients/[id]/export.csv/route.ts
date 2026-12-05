@@ -21,6 +21,10 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         include: {
           reports: { orderBy: { date: "asc" } },
           prescriberDoctor: { select: { name: true } },
+          intakes: {
+            orderBy: { scheduledFor: "asc" },
+            select: { scheduledFor: true, status: true, respondedAt: true, source: true },
+          },
         },
       },
       encounters: { include: { doctor: { select: { name: true } } }, orderBy: { date: "asc" } },

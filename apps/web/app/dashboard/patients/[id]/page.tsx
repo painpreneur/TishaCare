@@ -33,6 +33,7 @@ import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
 import WellbeingChart from "@/components/WellbeingChart";
 import { toWellbeingSeries } from "@/lib/wellbeing";
+import { intakeStats } from "@/lib/intakes";
 import { buildPatientInsights } from "@/lib/insights";
 import { assessPatient } from "@/lib/triage";
 import { doctorDamLine } from "@/lib/gamification";
@@ -74,6 +75,10 @@ export default async function PatientPage({
       },
       checkIns: { orderBy: { date: "asc" } },
       sleepEntries: { select: { date: true, hours: true } },
+      medicationIntakes: {
+        select: { medicationId: true, scheduledFor: true, status: true },
+        orderBy: { scheduledFor: "asc" },
+      },
       doctorNotes: {
         orderBy: { createdAt: "desc" },
         take: 10,
@@ -106,7 +111,7 @@ export default async function PatientPage({
     }
   }
 
-  const wellbeingSeries = toWellbeingSeries(patient.checkIns, patient.sleepEntries);
+  const wellbeingSeries = toWellbeingSeries(patient.checkIns, patient.sleepEntries, patient.medicationIntakes);
   const insights = buildPatientInsights(patient.checkIns, patient.responses);
   const damLine = doctorDamLine(patient.checkIns, patient.responses);
 
@@ -116,7 +121,93 @@ export default async function PatientPage({
     checkIns: patient.checkIns,
     responses: patient.responses,
     medications: patient.medications.filter((m) => m.status === "active"),
+    intakes: patient.medicationIntakes,
   });
+
+  // Per-course intake numbers for the last 30 days (bot / Mini App answers).
+  const intakeSince = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const intakeStatsByMed = new Map(
+    patient.medications.map((m) => [
+      m.id,
+      intakeStats(
+        patient.medicationIntakes.filter(
+          (i) => i.medicationId === m.id && i.scheduledFor.getTime() >= intakeSince
+        )
+      ),
+    ])
+  );
+
+  const activeMedList = patient.medications.filter((m) => m.status === "active");
+  const stoppedMedList = patient.medications.filter((m) => m.status !== "active");
+  const renderMed = (m: (typeof patient.medications)[number]) => {
+    const poorlyTolerated = m.reports.some((r) => isPoorlyTolerated(r.tolerability));
+    return (
+      <li key={m.id}>
+        <div className="encounter-head">
+          <strong>
+            {m.name}, {m.dosage}, {m.frequency} раз/день
+          </strong>
+          <span className={`badge ${m.status === "active" ? "ok" : "warn"}`}>
+            {MED_STATUS_LABEL[m.status as keyof typeof MED_STATUS_LABEL] ?? m.status}
+          </span>
+        </div>
+        <p className="encounter-field">
+          <span className="encounter-field-label">
+            с {new Date(m.startedAt).toLocaleDateString("ru-RU")}
+            {m.endedAt ? ` по ${new Date(m.endedAt).toLocaleDateString("ru-RU")}` : ", по настоящее время"}
+          </span>
+          {" · "}
+          {PRESCRIBER_LABEL[m.prescriberType] ?? m.prescriberType}
+          {m.prescriberDoctor && ` (${m.prescriberDoctor.name})`}
+          {m.reason && ` · ${m.reason}`}
+        </p>
+        {(() => {
+          const st = intakeStatsByMed.get(m.id);
+          if (!st || st.total === 0) return null;
+          return (
+            <p
+              className="encounter-field"
+              title="«Принято» считается только по отмеченным приёмам. «Отмечено» показывает, насколько этой цифре можно доверять."
+            >
+              <span className="encounter-field-label">Приём за 30 дней:</span>{" "}
+              {st.takenPct != null ? `принято ${st.takenPct}%` : "нет отметок"}
+              {" · "}отмечено {st.answeredPct}% приёмов ({st.taken + st.skipped} из {st.total})
+              {st.skipped > 0 && `, пропущено ${st.skipped}`}
+            </p>
+          );
+        })()}
+        {m.status !== "active" && m.stopReason && (
+          <p className="encounter-field">
+            <span className="encounter-field-label">Причина отмены:</span> {m.stopReason}
+          </p>
+        )}
+        {!licenseInactive && (
+          <DoctorMedControls patientId={patient.id} medId={m.id} status={m.status} />
+        )}
+        {poorlyTolerated && (
+          <p className="encounter-field" style={{ color: "#d64545" }}>
+            ⚠ Пациент отмечает плохую переносимость
+          </p>
+        )}
+        {m.reports.length > 0 && (
+          <div style={{ marginTop: 4 }}>
+            {m.reports.map((r) => (
+              <p key={r.id} className="encounter-field">
+                <span className="encounter-field-label">
+                  {new Date(r.date).toLocaleDateString("ru-RU")}:
+                </span>{" "}
+                переносимость {r.tolerability ?? "?"}/5, польза {r.perceivedBenefit ?? "?"}/5
+                {tagsToLabels(r.sideEffectTags).length > 0 &&
+                  ` · ${tagsToLabels(r.sideEffectTags).join(", ")}`}
+                {r.sideEffects && ` · ${r.sideEffects}`}
+                {r.note && ` · ${r.note}`}
+              </p>
+            ))}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   // A dashboard attention card can deep-link with ?focus=<panelId> so the
   // relevant block opens straight away (see FOCUS_BY_FLAG on the dashboard).
@@ -572,69 +663,25 @@ export default async function PatientPage({
             title="Медикаменты"
             forceOpen={focusPanel === "medications"}
             summary={medsSummary}
-            count={patient.medications.length}
+            count={activeMedList.length}
             countTone={poorlyToleratedNames.length > 0 ? "warn" : undefined}
           >
             {!licenseInactive && <PrescribeMedication patientId={patient.id} />}
             {patient.medications.length === 0 ? (
               <p className="empty" style={{ marginTop: 12 }}>Медикаменты не назначены</p>
             ) : (
-              <ul className="encounter-list">
-                {patient.medications.map((m) => {
-                  const poorlyTolerated = m.reports.some((r) => isPoorlyTolerated(r.tolerability));
-                  return (
-                    <li key={m.id}>
-                      <div className="encounter-head">
-                        <strong>
-                          {m.name}, {m.dosage}, {m.frequency} раз/день
-                        </strong>
-                        <span className={`badge ${m.status === "active" ? "ok" : "warn"}`}>
-                          {MED_STATUS_LABEL[m.status as keyof typeof MED_STATUS_LABEL] ?? m.status}
-                        </span>
-                      </div>
-                      <p className="encounter-field">
-                        <span className="encounter-field-label">
-                          с {new Date(m.startedAt).toLocaleDateString("ru-RU")}
-                          {m.endedAt ? ` по ${new Date(m.endedAt).toLocaleDateString("ru-RU")}` : ", по настоящее время"}
-                        </span>
-                        {" · "}
-                        {PRESCRIBER_LABEL[m.prescriberType] ?? m.prescriberType}
-                        {m.prescriberDoctor && ` (${m.prescriberDoctor.name})`}
-                        {m.reason && ` · ${m.reason}`}
-                      </p>
-                      {m.status !== "active" && m.stopReason && (
-                        <p className="encounter-field">
-                          <span className="encounter-field-label">Причина отмены:</span> {m.stopReason}
-                        </p>
-                      )}
-                      {!licenseInactive && (
-                        <DoctorMedControls patientId={patient.id} medId={m.id} status={m.status} />
-                      )}
-                      {poorlyTolerated && (
-                        <p className="encounter-field" style={{ color: "#d64545" }}>
-                          ⚠ Пациент отмечает плохую переносимость
-                        </p>
-                      )}
-                      {m.reports.length > 0 && (
-                        <div style={{ marginTop: 4 }}>
-                          {m.reports.map((r) => (
-                            <p key={r.id} className="encounter-field">
-                              <span className="encounter-field-label">
-                                {new Date(r.date).toLocaleDateString("ru-RU")}:
-                              </span>{" "}
-                              переносимость {r.tolerability ?? "?"}/5, польза {r.perceivedBenefit ?? "?"}/5
-                              {tagsToLabels(r.sideEffectTags).length > 0 &&
-                                ` · ${tagsToLabels(r.sideEffectTags).join(", ")}`}
-                              {r.sideEffects && ` · ${r.sideEffects}`}
-                              {r.note && ` · ${r.note}`}
-                            </p>
-                          ))}
-                        </div>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
+              <>
+                {activeMedList.length > 0 && (
+                  <ul className="encounter-list">{activeMedList.map(renderMed)}</ul>
+                )}
+                {stoppedMedList.length > 0 && (
+                  // Stopped courses stay out of the way until the doctor needs them.
+                  <details className="stopped-meds">
+                    <summary>Отменённые ({stoppedMedList.length})</summary>
+                    <ul className="encounter-list">{stoppedMedList.map(renderMed)}</ul>
+                  </details>
+                )}
+              </>
             )}
           </CollapsiblePanel>
 

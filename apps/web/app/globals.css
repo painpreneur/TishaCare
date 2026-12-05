@@ -2571,3 +2571,50 @@ table.responses td {
     padding: 20px 16px;
   }
 }
+
+/* "Приём препаратов" block on the patient home (TodayDoses) */
+.today-dose-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.today-dose {
+  padding: 8px 0;
+  border-top: 1px solid #eef1f4;
+}
+.today-dose:first-child {
+  border-top: none;
+}
+.today-dose-name {
+  margin-bottom: 6px;
+}
+.today-dose-time {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.today-dose-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Stopped medication courses, collapsed by default (doctor card + patient list) */
+.stopped-meds {
+  margin-top: 14px;
+}
+.stopped-meds > summary {
+  cursor: pointer;
+  color: #6b7380;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 6px 0;
+  list-style: none;
+}
+.stopped-meds > summary::-webkit-details-marker {
+  display: none;
+}
+.stopped-meds > summary::before {
+  content: "▸ ";
+}
+.stopped-meds[open] > summary::before {
+  content: "▾ ";
+}

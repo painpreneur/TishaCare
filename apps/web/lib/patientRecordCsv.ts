@@ -3,6 +3,7 @@ import { describeResponse, QUESTIONNAIRE_MAX_SCORE } from "@/lib/questionnaireIn
 import { ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels } from "@/lib/medication";
 import { parseEmotions, emotionLabels } from "@/lib/thoughts";
+import { INTAKE_STATUS_LABEL } from "@/lib/intakes";
 
 // One CSV file with several flat sections, for import into a clinic EHR.
 // Excel-RU: `;` separator, UTF-8 with a BOM (the route adds the BOM).
@@ -62,6 +63,12 @@ interface RecordInput {
     prescriberDoctor: { name: string } | null;
     reason: string | null;
     stopReason: string | null;
+    intakes?: {
+      scheduledFor: Date;
+      status: string;
+      respondedAt: Date | null;
+      source: string | null;
+    }[];
     reports: {
       date: Date;
       tolerability: number | null;
@@ -179,6 +186,26 @@ export function buildPatientRecordCsv(p: RecordInput): string {
         ]),
       );
     }
+  }
+
+  // One row per scheduled dose (bot / Mini App). "без отметки" is missing
+  // data, not a missed dose.
+  section("Приём препаратов по дозам");
+  lines.push(row(["Дата", "Время приёма", "Препарат", "Статус", "Отмечено", "Где отмечено"]));
+  const doses = p.medications
+    .flatMap((m) => (m.intakes ?? []).map((i) => ({ ...i, name: m.name })))
+    .sort((a, b) => a.scheduledFor.getTime() - b.scheduledFor.getTime());
+  for (const i of doses) {
+    lines.push(
+      row([
+        d(i.scheduledFor),
+        t(i.scheduledFor),
+        i.name,
+        INTAKE_STATUS_LABEL[i.status] ?? i.status,
+        i.respondedAt ? `${d(i.respondedAt)} ${t(i.respondedAt)}` : "",
+        i.source === "bot" ? "бот" : i.source === "miniapp" ? "приложение" : "",
+      ]),
+    );
   }
 
   section("Приёмы и встречи");

@@ -57,6 +57,7 @@ type Row = {
   energy: number | null;
   sleep: number | null;
   meds: number | null;
+  medsUnanswered: number | null;
   medsY: number | null;
   count: number;
 };
@@ -73,6 +74,7 @@ function toRows(points: WellbeingPoint[]): Row[] {
     energy: p.energyRaw,
     sleep: p.sleepRaw,
     meds: p.medsAdherence,
+    medsUnanswered: p.medsUnanswered,
     medsY: p.medsAdherence == null ? null : MEDS_STRIP_Y,
     count: p.count,
   }));
@@ -88,7 +90,10 @@ function MedsDot(props: { cx?: number; cy?: number; payload?: Row }) {
   const { cx, cy, payload } = props;
   if (cx == null || cy == null || payload?.meds == null) return null;
   const c = medsColor(payload.meds);
-  return <circle cx={cx} cy={cy} r={3.5} fill={c.fill} stroke={c.stroke} strokeWidth={1.5} />;
+  // Unanswered doses are missing data: the dot fades with how much is missing
+  // instead of reading as a miss.
+  const opacity = 1 - 0.65 * (payload.medsUnanswered ?? 0);
+  return <circle cx={cx} cy={cy} r={3.5} fill={c.fill} stroke={c.stroke} strokeWidth={1.5} opacity={opacity} />;
 }
 
 function WellbeingTooltip({
@@ -107,6 +112,7 @@ function WellbeingTooltip({
   if (r.meds != null) {
     const key: MedsStatus = r.meds >= 0.75 ? "yes" : r.meds >= 0.25 ? "partial" : "no";
     extras.push(`приём ${MEDS_LABEL[key]}`);
+    if (r.medsUnanswered) extras.push(`без отметки ${Math.round(r.medsUnanswered * 100)}% приёмов`);
   }
 
   return (

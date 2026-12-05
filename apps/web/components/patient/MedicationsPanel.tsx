@@ -360,10 +360,10 @@ export default function MedicationsPanel() {
           <>
             {active.length > 0 && <ul className="care-link-list">{active.map(medRow)}</ul>}
             {inactive.length > 0 && (
-              <>
-                <h2 style={{ marginTop: 16 }}>Отменённые</h2>
+              <details className="stopped-meds">
+                <summary>Отменённые ({inactive.length})</summary>
                 <ul className="care-link-list">{inactive.map(medRow)}</ul>
-              </>
+              </details>
             )}
           </>
         )}

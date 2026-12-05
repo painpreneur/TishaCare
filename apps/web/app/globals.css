@@ -2617,6 +2617,7 @@ table.responses td {
 }
 .stopped-meds[open] > summary::before {
   content: "▾ ";
+}
 
 /* ICD-10 diagnoses (anamnesis panel, patient header) */
 .dx-code {

@@ -1,5 +1,6 @@
 import { MDQ_CODE, MDQ_MAX_SCORE, PHQ9_CODE, PHQ9_ITEM9_INDEX } from "@tishacare/db";
 import { isPoorlyTolerated } from "@/lib/medication";
+import { skippedDays, skipStreaks, type IntakeLike } from "@/lib/intakes";
 
 // Deterministic per-patient triage for the doctor's dashboard. Every flag is a
 // plain statement of what the self-report data shows, and each says why it is
@@ -26,7 +27,9 @@ export interface TriageFlag {
 export interface TriageInput {
   checkIns: { date: Date; mood: number; medsStatus: string | null }[];
   responses: { score: number; completedAt: Date; answers: string; questionnaire: { code: string } }[];
-  medications: { reports: { tolerability: number | null }[] }[];
+  medications: { id?: string; name?: string; reports: { tolerability: number | null }[] }[];
+  /** Per-dose answers from the bot / Mini App (recent ones are enough). */
+  intakes?: IntakeLike[];
 }
 
 /** Reads the PHQ-9 item-9 (self-harm / suicidal ideation) answer from a stored
@@ -61,6 +64,15 @@ function dayWord(n: number): string {
   return `${n} дней`;
 }
 
+function doseWord(n: number): string {
+  const m100 = n % 100;
+  const m10 = n % 10;
+  if (m100 >= 11 && m100 <= 14) return `${n} приёмов`;
+  if (m10 === 1) return `${n} приём`;
+  if (m10 >= 2 && m10 <= 4) return `${n} приёма`;
+  return `${n} приёмов`;
+}
+
 export function assessPatient(input: TriageInput): TriageResult {
   const now = Date.now();
   const flags: TriageFlag[] = [];
@@ -92,13 +104,28 @@ export function assessPatient(input: TriageInput): TriageResult {
     });
   }
 
-  // 3. Missed medication over the last week.
-  const medsMissed = last7.filter((c) => c.medsStatus === "no").length;
-  if (medsMissed >= MEDS_MISSED_MIN) {
-    flags.push({
-      kind: "meds_missed",
-      label: `Препараты не приняты в ${dayWord(medsMissed)} за неделю`,
-    });
+  // 3. Missed medication over the last week: days the check-in said "no" plus
+  // days with a dose explicitly skipped in the bot. Unanswered doses are
+  // missing data and never count here. A run of skips of one drug (the
+  // latest answered doses, unanswered ones stepped over) is named on its own.
+  const intakes = input.intakes ?? [];
+  const missedDays = new Set([
+    ...last7.filter((c) => c.medsStatus === "no").map((c) => c.date.toISOString().slice(0, 10)),
+    ...skippedDays(intakes, now - 7 * DAY, now + DAY),
+  ]);
+  const names = new Map(
+    input.medications.filter((m) => m.id && m.name).map((m) => [m.id as string, m.name as string])
+  );
+  const streaks = skipStreaks(
+    intakes.filter((i) => names.has(i.medicationId)),
+    names
+  );
+  const medsParts: string[] = streaks.map((s) => `${s.name}: ${doseWord(s.count)} подряд пропущено`);
+  if (missedDays.size >= MEDS_MISSED_MIN) {
+    medsParts.push(`Препараты не приняты в ${dayWord(missedDays.size)} за неделю`);
+  }
+  if (medsParts.length > 0) {
+    flags.push({ kind: "meds_missed", label: medsParts.join("; ") });
   }
 
   // 4. Poorly tolerated active medication.

@@ -8,6 +8,7 @@
 // within-day swings (a low morning, a high evening) show as separate dots.
 
 import { parseStateTags, medsToNumber } from "./checkin";
+import { medsByDay, type IntakeLike } from "./intakes";
 
 export interface WellbeingEntry {
   /** Days since the first check-in, plus the time of day as a fraction. */
@@ -39,6 +40,8 @@ export interface WellbeingPoint {
   medsPct: number | null;
   /** 0…1 adherence (1=принял, .5=частично, 0=нет), mean over the bucket. */
   medsAdherence: number | null;
+  /** 0…1 share of scheduled doses left unanswered (missing data, not a miss). */
+  medsUnanswered: number | null;
   entries: WellbeingEntry[];
   /** Check-ins in the bucket (entries.length for a day; summed for a week). */
   count: number;
@@ -70,6 +73,7 @@ const lastNonNull = <T>(vals: (T | null)[]): T | null => {
 export function toWellbeingSeries(
   checkIns: CheckInInput[],
   sleepEntries: SleepEntryInput[] = [],
+  intakes: IntakeLike[] = [],
 ): WellbeingPoint[] {
   if (checkIns.length === 0) return [];
 
@@ -78,6 +82,10 @@ export function toWellbeingSeries(
   for (const s of sleepEntries) {
     diaryHoursByDay.set(new Date(s.date).toISOString().slice(0, 10), s.hours);
   }
+
+  // Per-dose intakes, when the patient has them, are the better meds signal
+  // than the check-in's one-word answer for the day.
+  const intakeDays = medsByDay(intakes);
 
   const withDates = checkIns.map((c) => ({ ...c, d: new Date(c.date) }));
   const originMs = new Date(Math.min(...withDates.map((c) => c.d.getTime())));
@@ -104,8 +112,9 @@ export function toWellbeingSeries(
       const moodMean = mean(moods);
       const energies = sorted.map((c) => c.energyLevel).filter((v): v is number => v != null);
       const sleep = diaryHoursByDay.get(dayKey) ?? lastNonNull(sorted.map((c) => c.sleepHours));
-      const meds = lastNonNull(sorted.map((c) => c.medsStatus));
-      const medsN = medsToNumber(meds);
+      const fromIntakes = intakeDays.get(dayKey);
+      const meds = fromIntakes?.status ?? lastNonNull(sorted.map((c) => c.medsStatus));
+      const medsN = fromIntakes?.adherence ?? medsToNumber(meds);
 
       return {
         t: dayT,
@@ -121,6 +130,9 @@ export function toWellbeingSeries(
         medsRaw: meds,
         medsPct: medsN != null ? medsN * 100 : null,
         medsAdherence: medsN,
+        // Fade only when the dot comes from intakes; a check-in answer used as
+        // the fallback is real data.
+        medsUnanswered: fromIntakes?.status != null ? fromIntakes.unansweredShare : null,
         count: sorted.length,
         entries: sorted.map((c) => ({
           t: dayT + (c.d.getTime() - dayStart.getTime()) / DAY,
@@ -156,6 +168,7 @@ export function aggregateWeekly(points: WellbeingPoint[]): WellbeingPoint[] {
       const energies = ps.map((p) => p.energyRaw).filter((v): v is number => v != null);
       const sleeps = ps.map((p) => p.sleepRaw).filter((v): v is number => v != null);
       const adh = ps.map((p) => p.medsAdherence).filter((v): v is number => v != null);
+      const unans = ps.map((p) => p.medsUnanswered).filter((v): v is number => v != null);
       const weekStartT = w * 7;
       const label =
         ps[0].date + (ps.length > 1 ? `–${ps[ps.length - 1].date}` : "");
@@ -174,6 +187,7 @@ export function aggregateWeekly(points: WellbeingPoint[]): WellbeingPoint[] {
         medsRaw: null,
         medsPct: adh.length ? mean(adh) * 100 : null,
         medsAdherence: adh.length ? mean(adh) : null,
+        medsUnanswered: unans.length ? mean(unans) : null,
         count: ps.reduce((s, p) => s + p.count, 0),
         entries: [],
       };

@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   const days = ALLOWED_DAYS.includes(requested) ? requested : DEFAULT_DAYS;
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
-  const [checkIns, responses, unlocks, sleepEntries] = await Promise.all([
+  const [checkIns, responses, unlocks, sleepEntries, intakes] = await Promise.all([
     // all check-ins; the wellbeing chart uses the `days` window, "Связи" uses
     // the full history (Pearson needs enough points).
     prisma.checkIn.findMany({
@@ -46,6 +46,10 @@ export async function GET(req: NextRequest) {
       where: { patientId: auth.patientId },
       select: { date: true, hours: true },
     }),
+    prisma.medicationIntake.findMany({
+      where: { patientId: auth.patientId, scheduledFor: { gte: since } },
+      select: { medicationId: true, scheduledFor: true, status: true },
+    }),
   ]);
 
   const unlockedCodes = unlocks.map((u) => u.code);
@@ -55,6 +59,7 @@ export async function GET(req: NextRequest) {
     series: toWellbeingSeries(
       checkIns.filter((c) => c.date >= since),
       sleepEntries.filter((s) => s.date >= since),
+      intakes,
     ),
     questionnaires: buildQuestionnaireSeries(responses),
     unlocks: unlockedCodes,

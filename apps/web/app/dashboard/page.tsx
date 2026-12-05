@@ -66,6 +66,12 @@ export default async function DashboardPage() {
               where: { status: "active" },
               include: { reports: { orderBy: { date: "desc" }, take: 5 } },
             },
+            // Last two weeks of per-dose answers: enough for the week's skips
+            // and a skip streak.
+            medicationIntakes: {
+              where: { scheduledFor: { gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000) } },
+              select: { medicationId: true, scheduledFor: true, status: true },
+            },
           },
         },
       },
@@ -98,6 +104,7 @@ export default async function DashboardPage() {
       checkIns: link.patient.checkIns,
       responses: link.patient.responses,
       medications: link.patient.medications,
+      intakes: link.patient.medicationIntakes,
     }),
   }));
 

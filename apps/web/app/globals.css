@@ -2571,3 +2571,119 @@ table.responses td {
     padding: 20px 16px;
   }
 }
+
+/* ICD-10 diagnoses (anamnesis panel, patient header) */
+.dx-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  font-weight: 600;
+  background: #eef2ff;
+  color: #3346c9;
+  border-radius: 6px;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.dx-header {
+  margin: -6px 0 12px;
+  font-size: 14px;
+  color: #3b4654;
+}
+.dx-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dx-list li,
+.dx-suggest button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.dx-name {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.dx-primary {
+  margin-left: 8px;
+  font-size: 12px;
+  color: #6b7684;
+}
+.dx-edit-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dx-edit-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.dx-edit-row .dx-code {
+  margin-top: 9px;
+}
+.dx-edit-row .link-btn {
+  margin-top: 8px;
+}
+.dx-edit-row textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  resize: vertical;
+}
+.dx-suggest .dx-code {
+  min-width: 56px;
+  text-align: center;
+}
+.dx-edit-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 4px;
+}
+.dx-edit-meta .hint {
+  margin: 0;
+}
+.dx-search {
+  position: relative;
+}
+.dx-suggest {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #dfe3e8;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(20, 30, 50, 0.12);
+  max-height: 320px;
+  overflow-y: auto;
+}
+.dx-suggest button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+}
+.dx-suggest button:hover,
+.dx-suggest button:focus-visible {
+  background: #f4f6f8;
+}
+.dx-error {
+  color: #c2410c;
+}

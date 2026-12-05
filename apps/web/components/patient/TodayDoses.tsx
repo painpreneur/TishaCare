@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 
 interface Dose {
+  kind: "oral" | "depot_due" | "depot_soon";
+  overdueSince?: string;
   medicationId: string;
   name: string;
   dosage: string;
@@ -19,6 +21,8 @@ interface Dose {
 export default function TodayDoses() {
   const [doses, setDoses] = useState<Dose[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  // depot injections marked done this visit: "DD.MM" of the next one
+  const [nextDepot, setNextDepot] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     fetch("/api/miniapp/intakes", { headers: miniAppAuthHeaders() })
@@ -43,6 +47,9 @@ export default function TodayDoses() {
     }).catch(() => null);
     if (!res?.ok) {
       setDoses((list) => list?.map((x) => (key(x) === k ? { ...x, status: prev } : x)) ?? null);
+    } else if (d.kind === "depot_due" && status === "taken") {
+      const data = await res.json().catch(() => ({}));
+      setNextDepot((m) => ({ ...m, [k]: data.next ?? null }));
     }
     setBusy(null);
   }
@@ -51,7 +58,57 @@ export default function TodayDoses() {
   const yesterday = doses.filter((d) => d.day === "yesterday");
   const today = doses.filter((d) => d.day === "today");
 
+  function depotRow(d: Dose) {
+    const k = key(d);
+    if (d.kind === "depot_soon") {
+      return (
+        <li key={k} className="today-dose">
+          <div className="today-dose-name">
+            <span className="today-dose-time">Завтра укол 💉</span> {d.name}, {d.dosage}
+          </div>
+          <div className="hint">Не забудьте про запись. Дату можно поменять в «Медикаментах».</div>
+        </li>
+      );
+    }
+    if (k in nextDepot) {
+      return (
+        <li key={k} className="today-dose">
+          <div className="today-dose-name">
+            ✅ Укол сделан{nextDepot[k] ? `, следующий ${nextDepot[k]}` : ""}
+          </div>
+        </li>
+      );
+    }
+    return (
+      <li key={k} className="today-dose">
+        <div className="today-dose-name">
+          <span className="today-dose-time">Укол 💉</span> {d.name}, {d.dosage}
+        </div>
+        {d.overdueSince && <div className="hint">По плану был {d.overdueSince}</div>}
+        <div className="today-dose-actions">
+          <button
+            type="button"
+            className="miniapp-word-chip"
+            disabled={busy === k}
+            onClick={() => mark(d, "taken")}
+          >
+            Сделан
+          </button>
+          <button
+            type="button"
+            className={`miniapp-word-chip ${d.status === "skipped" ? "active" : ""}`}
+            disabled={busy === k}
+            onClick={() => mark(d, "skipped")}
+          >
+            Не сделан
+          </button>
+        </div>
+      </li>
+    );
+  }
+
   function row(d: Dose) {
+    if (d.kind !== "oral") return depotRow(d);
     const upcoming = new Date(d.scheduledFor).getTime() > now && d.status === "pending";
     return (
       <li key={key(d)} className="today-dose">

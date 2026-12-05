@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@tishacare/db";
+import { prisma, medScheduleLabel, formatDay } from "@tishacare/db";
+import { parseMedSchedule } from "@/lib/medication";
 import { getCurrentDoctor } from "@/lib/session";
 import { canDoctorAccessPatient } from "@/lib/patientAccess";
 import { licenseGate } from "@/lib/license";
@@ -16,17 +17,20 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ error: "Пациент не найден" }, { status: 404 });
   }
 
-  const { name, dosage, frequency, reason } = await req.json();
-  if (!name?.trim() || !dosage?.trim() || !Number.isInteger(frequency) || frequency <= 0) {
+  const body = await req.json();
+  const { name, dosage, reason } = body;
+  const schedule = parseMedSchedule(body);
+  if (!name?.trim() || !dosage?.trim()) {
     return NextResponse.json({ error: "Заполните название, дозировку и частоту" }, { status: 400 });
   }
+  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
 
   const medication = await prisma.medication.create({
     data: {
       patientId: params.id,
       name: String(name).trim(),
       dosage: String(dosage).trim(),
-      frequency,
+      ...schedule.data,
       reason: typeof reason === "string" ? reason.trim() || null : null,
       status: "active",
       prescriberType: "doctor",
@@ -36,7 +40,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   await notifyPatientTelegram(
     params.id,
-    `${doctor.name} назначил(а) препарат: ${medication.name}, ${medication.dosage}, ${medication.frequency} раз/день.` +
+    `${doctor.name} назначил(а) препарат: ${medication.name}, ${medication.dosage}, ${medScheduleLabel(medication)}.` +
+      (medication.nextDoseOn ? `\nСледующий укол: ${formatDay(medication.nextDoseOn)}.` : "") +
       (medication.reason ? `\nПоказание: ${medication.reason}.` : "") +
       "\nПодробности — в приложении, раздел «Медикаменты».",
   );

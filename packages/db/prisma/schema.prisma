@@ -416,6 +416,14 @@ model Medication {
   // Local "HH:MM" intake times in the patient's timezone. Empty = derived from
   // `frequency` (packages/db/medSchedule.ts defaultTimes).
   times          String[]  @default([])
+  // "oral" (tablets, N times a day) | "depot" (long-acting injection every
+  // `intervalDays`). Depot courses get no daily nudges: a notice the evening
+  // before `nextDoseOn` and one "done?" question on the day.
+  form           String    @default("oral")
+  intervalDays   Int?
+  nextDoseOn     DateTime? @db.Date
+  // The nextDoseOn the evening-before notice already went out for.
+  depotNoticeFor DateTime? @db.Date
 
   patient          Patient            @relation(fields: [patientId], references: [id])
   prescriberDoctor Doctor?            @relation(fields: [prescriberDoctorId], references: [id])

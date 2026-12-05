@@ -101,3 +101,41 @@ export function recentSlots(
   }
   return out;
 }
+
+// ---- Date-only helpers for depot injections (Medication.nextDoseOn is @db.Date,
+// i.e. a UTC-midnight Date standing for a calendar day). -------------------
+
+export function dateOnly(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+export function addDays(d: Date, days: number): Date {
+  return new Date(d.getTime() + days * 86_400_000);
+}
+
+/** The patient's local calendar day of `now`, as a date-only Date. */
+export function localToday(tz: string, now = new Date()): Date {
+  const p = localParts(now, tz);
+  return dateOnly(p.year, p.month, p.day);
+}
+
+/** Wall-clock `hhmm` on a date-only day in `tz`, as a UTC instant. */
+export function atLocalTime(day: Date, hhmm: string, tz: string): Date {
+  return zonedToUtc(day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate(), hhmm, tz);
+}
+
+/** "DD.MM" of a date-only day. */
+export function formatDay(day: Date): string {
+  return `${String(day.getUTCDate()).padStart(2, "0")}.${String(day.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Parses "YYYY-MM-DD" into a date-only Date, or null. */
+export function parseDay(s: unknown): Date | null {
+  if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  const out = dateOnly(y, m, d);
+  return out.getUTCMonth() === m - 1 && out.getUTCDate() === d ? out : null;
+}
+
+export const DEPOT_NOTICE_TIME = "19:00"; // evening before
+export const DEPOT_CHECK_TIME = "12:00"; // "done?" on the day

@@ -7,6 +7,13 @@ import { usePatientBasePath } from "@/lib/patientPortal";
 import { SIDE_EFFECT_TAGS, tagsToLabels } from "@/lib/medication";
 import BackLink from "@/components/miniapp/BackLink";
 import DrugFields from "@/components/DrugFields";
+import DoseScheduleFields, {
+  EMPTY_SCHEDULE,
+  scheduleBody,
+  scheduleError,
+  type DoseSchedule,
+} from "@/components/DoseScheduleFields";
+import { medScheduleLabel } from "@tishacare/db/client";
 
 interface Report {
   id: string;
@@ -22,6 +29,9 @@ interface Medication {
   name: string;
   dosage: string;
   frequency: number;
+  form: string;
+  intervalDays: number | null;
+  nextDoseOn: string | null;
   status: string;
   reason: string | null;
   startedAt: string;
@@ -60,7 +70,9 @@ export default function MedicationsPanel() {
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [dosage, setDosage] = useState("");
-  const [frequency, setFrequency] = useState("");
+  const [schedule, setSchedule] = useState<DoseSchedule>(EMPTY_SCHEDULE);
+  const [dateFor, setDateFor] = useState<string | null>(null);
+  const [draftDate, setDraftDate] = useState("");
   const [reportFor, setReportFor] = useState<string | null>(null);
   const [tolerability, setTolerability] = useState<number | null>(null);
   const [benefit, setBenefit] = useState<number | null>(null);
@@ -147,15 +159,19 @@ export default function MedicationsPanel() {
   }
 
   async function addMedication() {
-    const freq = Number(frequency);
-    if (!name.trim() || !dosage.trim() || !Number.isInteger(freq) || freq <= 0) {
-      setError("Заполните название, дозировку и частоту");
+    if (!name.trim() || !dosage.trim()) {
+      setError("Заполните название и дозировку");
       return;
     }
-    if (await api("/api/miniapp/medications", { name, dosage, frequency: freq })) {
+    const schedErr = scheduleError(schedule);
+    if (schedErr) {
+      setError(schedErr);
+      return;
+    }
+    if (await api("/api/miniapp/medications", { name, dosage, ...scheduleBody(schedule) })) {
       setName("");
       setDosage("");
-      setFrequency("");
+      setSchedule(EMPTY_SCHEDULE);
       setAdding(false);
       load();
     }
@@ -193,14 +209,45 @@ export default function MedicationsPanel() {
     return (
       <li key={m.id}>
         <div>
-          <strong>{m.name}</strong>, {m.dosage}, {m.frequency} раз/день
+          <strong>{m.name}</strong>, {m.dosage}, {medScheduleLabel(m)}
         </div>
         <div className="hint">
           с {d(m.startedAt)}
           {m.endedAt && ` по ${d(m.endedAt)}`}
           {m.reason && ` · ${m.reason}`}
         </div>
-        {m.status === "active" && (
+        {m.status === "active" && m.form === "depot" && (
+          <div className="hint">
+            Следующий укол{" "}
+            {m.nextDoseOn ? new Date(m.nextDoseOn).toLocaleDateString("ru-RU", { timeZone: "UTC" }) : "не указан"}{" "}
+            <button
+              className="link-btn"
+              onClick={() => {
+                setDateFor(dateFor === m.id ? null : m.id);
+                setDraftDate(m.nextDoseOn ? m.nextDoseOn.slice(0, 10) : "");
+              }}
+            >
+              {dateFor === m.id ? "Свернуть" : "Изменить дату"}
+            </button>
+          </div>
+        )}
+        {dateFor === m.id && (
+          <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "6px 0 8px" }}>
+            <input type="date" value={draftDate} onChange={(e) => setDraftDate(e.target.value)} />
+            <button
+              className="btn-primary btn-inline"
+              onClick={async () => {
+                if (await api(`/api/miniapp/medications/${m.id}/next-dose`, { date: draftDate }, "PUT")) {
+                  setDateFor(null);
+                  load();
+                }
+              }}
+            >
+              Сохранить
+            </button>
+          </div>
+        )}
+        {m.status === "active" && m.form !== "depot" && (
           <div className="hint">
             Приём в {m.times.join(", ")}{" "}
             <button className="link-btn" onClick={() => editTimes(m)}>
@@ -379,16 +426,8 @@ export default function MedicationsPanel() {
             </p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
               <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
-              <div className="field" style={{ flex: "0 0 100px" }}>
-                <label>Раз в день</label>
-                <input
-                  type="number"
-                  value={frequency}
-                  onChange={(e) => setFrequency(e.target.value)}
-                  placeholder="2"
-                />
-              </div>
             </div>
+            <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
             <div style={{ display: "flex", gap: 8 }}>
               <button className="btn-primary btn-inline" onClick={addMedication}>
                 Сохранить
@@ -432,7 +471,7 @@ export default function MedicationsPanel() {
         )}
         <p className="hint" style={{ marginTop: 6 }}>
           Бот напишет в указанное у препарата время. Отметить приём можно прямо в сообщении, одной
-          кнопкой. Уведомление видно на заблокированном экране, поэтому по умолчанию названия
+          кнопкой. Про уколы бот напомнит накануне вечером и спросит в день укола. Уведомление видно на заблокированном экране, поэтому по умолчанию названия
           скрыты.
         </p>
       </div>

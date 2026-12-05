@@ -12,6 +12,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export const NO_CHECKIN_DAYS = 4; // silence this long is worth surfacing
 export const MOOD_DROP = 0.7; // drop in the −2…+2 weekly average
 export const MEDS_MISSED_MIN = 2; // "not taken" days in the last week
+export const DEPOT_OVERDUE_DAYS = 7; // depot injection this late past nextDoseOn
 
 export interface TriageFlag {
   kind:
@@ -27,7 +28,13 @@ export interface TriageFlag {
 export interface TriageInput {
   checkIns: { date: Date; mood: number; medsStatus: string | null }[];
   responses: { score: number; completedAt: Date; answers: string; questionnaire: { code: string } }[];
-  medications: { id?: string; name?: string; reports: { tolerability: number | null }[] }[];
+  medications: {
+    id?: string;
+    name?: string;
+    form?: string;
+    nextDoseOn?: Date | null;
+    reports: { tolerability: number | null }[];
+  }[];
   /** Per-dose answers from the bot / Mini App (recent ones are enough). */
   intakes?: IntakeLike[];
 }
@@ -108,7 +115,9 @@ export function assessPatient(input: TriageInput): TriageResult {
   // days with a dose explicitly skipped in the bot. Unanswered doses are
   // missing data and never count here. A run of skips of one drug (the
   // latest answered doses, unanswered ones stepped over) is named on its own.
-  const intakes = input.intakes ?? [];
+  // Depot injections are judged by their own date, not by daily skips.
+  const oralIds = new Set(input.medications.filter((m) => m.form !== "depot" && m.id).map((m) => m.id));
+  const intakes = (input.intakes ?? []).filter((i) => oralIds.has(i.medicationId));
   const missedDays = new Set([
     ...last7.filter((c) => c.medsStatus === "no").map((c) => c.date.toISOString().slice(0, 10)),
     ...skippedDays(intakes, now - 7 * DAY, now + DAY),
@@ -121,6 +130,11 @@ export function assessPatient(input: TriageInput): TriageResult {
     names
   );
   const medsParts: string[] = streaks.map((s) => `${s.name}: ${doseWord(s.count)} подряд пропущено`);
+  for (const m of input.medications) {
+    if (m.form !== "depot" || !m.nextDoseOn) continue;
+    const late = Math.floor((now - m.nextDoseOn.getTime()) / DAY);
+    if (late >= DEPOT_OVERDUE_DAYS) medsParts.push(`${m.name ?? "Укол"}: укол просрочен на ${dayWord(late)}`);
+  }
   if (missedDays.size >= MEDS_MISSED_MIN) {
     medsParts.push(`Препараты не приняты в ${dayWord(missedDays.size)} за неделю`);
   }

@@ -270,6 +270,8 @@ model Encounter {
   // "done" — a past contact that happened (the append-only record).
   // "planned" — a future appointment; content fields may be empty until it
   // happens, then the doctor marks it done or adds a separate write-up.
+  // "in_progress" — the doctor is running it in visit mode right now; the
+  // draft autosaves until "Завершить приём" turns it into a done record.
   status       String   @default("done")
   // Set when the "your appointment is tomorrow" bot nudge has gone out, so the
   // daily reminder cron never sends it twice.
@@ -279,6 +281,18 @@ model Encounter {
   assessment   String?
   plan         String?
   note         String?
+  // Visit mode. "What's new" for the anamnesis, also appended to
+  // Patient.anamnesis when the visit is finished.
+  anamnesisUpdate String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  // Visit-mode working state (see apps/web/lib/visit.ts VisitWorkspace):
+  // sections marked ready, flag acknowledgements, status chips, in-talk notes
+  // and where each one was filed. Kept after finishing, shown on the record.
+  workspace    Json?
+  // Frozen at finish (VisitSnapshot): the data the doctor reviewed, so the
+  // record never shifts when the patient back-fills check-ins later.
+  snapshot     Json?
   createdAt    DateTime @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)

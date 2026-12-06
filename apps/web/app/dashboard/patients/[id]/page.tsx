@@ -22,6 +22,7 @@ import { pearsonCorrelation, describeCorrelation } from "@/lib/correlation";
 import EditAnamnesis from "@/components/EditAnamnesis";
 import AddEncounter from "@/components/AddEncounter";
 import PlannedEncounters from "@/components/PlannedEncounters";
+import StartVisitButton from "@/components/StartVisitButton";
 import DoctorPatientMessages from "@/components/DoctorPatientMessages";
 import PrescribeMedication from "@/components/PrescribeMedication";
 import DoctorMedControls from "@/components/DoctorMedControls";
@@ -341,7 +342,9 @@ export default async function PatientPage({
   const plannedEncounters = patient.encounters
     .filter((e) => e.status === "planned")
     .sort((a, b) => a.date.getTime() - b.date.getTime());
-  const doneEncounters = patient.encounters.filter((e) => e.status !== "planned");
+  const doneEncounters = patient.encounters.filter((e) => e.status === "done");
+  // A visit running in visit mode (see /visit/[encId]); at most one per doctor.
+  const runningVisit = patient.encounters.find((e) => e.status === "in_progress") ?? null;
 
   const medsNum = (c: { medsStatus: string | null }) => medsToNumber(c.medsStatus);
   const medsVsMood = pearsonCorrelation(
@@ -499,6 +502,7 @@ export default async function PatientPage({
 
   const encSummary =
     [
+      runningVisit ? "идёт приём" : null,
       nextPlanned ? `ближайший ${fmtD(nextPlanned.date)}` : null,
       doneEncounters.length ? `${doneEncounters.length} в истории` : null,
     ]
@@ -834,6 +838,26 @@ export default async function PatientPage({
             summary={encSummary}
             count={patient.encounters.length}
           >
+            {runningVisit ? (
+              <div className="visit-running">
+                <span>
+                  Идёт приём с{" "}
+                  {(runningVisit.startedAt ?? runningVisit.date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
+                  {runningVisit.doctorId !== doctor.id && ` · ведёт ${runningVisit.doctor.name}`}
+                </span>
+                {runningVisit.doctorId === doctor.id && (
+                  <Link href={`/dashboard/patients/${patient.id}/visit/${runningVisit.id}`} className="visit-btn visit-btn-primary">
+                    Продолжить приём
+                  </Link>
+                )}
+              </div>
+            ) : (
+              !licenseInactive && (
+                <div style={{ marginBottom: 10 }}>
+                  <StartVisitButton patientId={patient.id} label="Начать приём сейчас" className="visit-btn visit-btn-primary" />
+                </div>
+              )
+            )}
             {!licenseInactive && <AddEncounter patientId={patient.id} />}
 
             {plannedEncounters.length > 0 && (
@@ -841,6 +865,7 @@ export default async function PatientPage({
                 <h4 className="chart-subtitle" style={{ marginTop: 16 }}>Запланировано</h4>
                 <PlannedEncounters
                   patientId={patient.id}
+                  canStart={!licenseInactive && !runningVisit}
                   items={plannedEncounters.map((e) => ({
                     id: e.id,
                     date: e.date.toISOString(),
@@ -861,8 +886,13 @@ export default async function PatientPage({
                       <strong>{ENCOUNTER_TYPE_LABEL[e.type as keyof typeof ENCOUNTER_TYPE_LABEL] ?? e.type}</strong>
                       <span className="thought-date">
                         {new Date(e.date).toLocaleDateString("ru-RU")} · {e.doctor.name}
+                        {" · "}
+                        <Link href={`/dashboard/patients/${patient.id}/encounters/${e.id}`}>Открыть</Link>
                       </span>
                     </div>
+                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && (
+                      <p className="encounter-field" style={{ color: "#a5641a" }}>Протокол не заполнен</p>
+                    )}
                     {ENCOUNTER_FIELDS.map((f) =>
                       e[f] ? (
                         <p key={f} className="encounter-field">

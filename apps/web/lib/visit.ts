@@ -3,6 +3,9 @@
 // into protocol sections at the end, and finishing turns the in_progress
 // Encounter into a done record with a frozen snapshot of what was reviewed.
 
+import { emptyTherapy, parseTherapy, type TherapyWorkspace } from "./visitTherapy";
+import type { TitrationStep } from "@tishacare/db/client";
+
 export const VISIT_SECTIONS = [
   { id: "overview", label: "Обзор с прошлого приёма" },
   { id: "flags", label: "Флаги" },
@@ -76,6 +79,8 @@ export interface VisitWorkspace {
   notes: VisitNote[];
   /** "YYYY-MM-DD" of the next appointment to schedule on finish */
   nextDate: string | null;
+  /** decisions per course and courses started at the visit (lib/visitTherapy) */
+  therapy: TherapyWorkspace;
   /** set when the visit was started from a planned appointment, so "Прервать"
    *  can put it back */
   plannedDate?: string | null;
@@ -86,7 +91,7 @@ export const MAX_NOTE_LEN = 500;
 export const MAX_FIELD_LEN = 10000;
 
 export function emptyWorkspace(): VisitWorkspace {
-  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null };
+  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy() };
 }
 
 const SECTION_IDS = new Set<string>(VISIT_SECTIONS.map((s) => s.id));
@@ -126,6 +131,7 @@ export function parseWorkspace(v: unknown): VisitWorkspace {
   }
   if (typeof r.nextDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.nextDate)) ws.nextDate = r.nextDate;
   if (typeof r.plannedDate === "string") ws.plannedDate = r.plannedDate;
+  ws.therapy = parseTherapy(r.therapy);
   return ws;
 }
 
@@ -210,14 +216,23 @@ export interface VisitOverview {
   /** weekly mood averages across the period, oldest first (null = no data) */
   weeklyMood: (number | null)[];
   meds: {
+    /** absent in snapshots frozen before therapy decisions existed */
+    id?: string;
     name: string;
     dosage: string;
+    frequency?: number;
+    form?: string;
+    steps?: TitrationStep[] | null;
     schedule: string;
     titration: string | null;
     takenPct: number | null;
     skipped: number;
     answeredPct: number | null;
+    /** side-effect tags from the patient's reports in the period */
+    sideEffects?: string[];
   }[];
+  /** latest score per questionnaire in the last 90 days, with the one before */
+  scales?: { title: string; score: number; date: string; prev: number | null }[];
   diagnoses: { code: string; name: string; primary: boolean }[];
   flags: { key: string; kind: string; label: string }[];
 }

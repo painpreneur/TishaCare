@@ -52,6 +52,7 @@ export default async function EncounterRecordPage({
     { label: VISIT_FIELD_LABEL.observations, text: enc.observations },
     { label: VISIT_FIELD_LABEL.anamnesisUpdate, text: enc.anamnesisUpdate },
     { label: VISIT_FIELD_LABEL.assessment, text: enc.assessment },
+    { label: "Терапия", text: enc.therapy },
     { label: VISIT_FIELD_LABEL.plan, text: enc.plan },
     { label: "Заметка", text: enc.note },
   ];
@@ -85,7 +86,7 @@ export default async function EncounterRecordPage({
               .map((p) => (
                 <div key={p.label} className="visit-proto-row">
                   <span className="visit-label">{p.label}</span>
-                  <p>{p.text}</p>
+                  <p className="visit-pre">{p.text}</p>
                 </div>
               ))}
           </div>

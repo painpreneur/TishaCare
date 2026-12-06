@@ -2,6 +2,7 @@ import { prisma, localToday, medScheduleLabel, readSteps, titrationLabel } from 
 import { assessPatient } from "@/lib/triage";
 import { intakeStats } from "@/lib/intakes";
 import { injectionDays } from "@/lib/depotCoverage";
+import { tagsToLabels } from "@/lib/medication";
 import { flagKeys, type VisitOverview } from "@/lib/visit";
 
 // Server side of visit mode: the "since the last appointment" numbers and the
@@ -73,9 +74,17 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
   const meds = patient.medications.map((m) => {
     const st = intakeStats(oralIntakes.filter((i) => i.medicationId === m.id && inPeriod(i.scheduledFor)));
     const steps = readSteps(m.titrationSteps);
+    const sideEffects = [
+      ...new Set(m.reports.filter((r) => inPeriod(r.date)).flatMap((r) => tagsToLabels(r.sideEffectTags))),
+    ];
     return {
+      id: m.id,
       name: m.name,
       dosage: m.dosage,
+      frequency: m.frequency,
+      form: m.form,
+      steps,
+      sideEffects,
       schedule: medScheduleLabel(m),
       titration: steps ? titrationLabel(steps, today) : null,
       takenPct: m.form === "depot" ? null : st.takenPct,
@@ -98,6 +107,21 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
   });
   const keys = flagKeys(triage.flags);
 
+  // Latest score per questionnaire (last 90 days) and the one before it: the
+  // therapy section offers them as reasons ("PHQ-9: 14, было 8").
+  const recentFrom = until.getTime() - 90 * DAY;
+  const scales: NonNullable<VisitOverview["scales"]> = [];
+  const seen = new Set<string>();
+  for (const r of patient.responses) {
+    if (r.completedAt.getTime() > until.getTime() || r.completedAt.getTime() < recentFrom) continue;
+    if (seen.has(r.questionnaireId)) continue;
+    seen.add(r.questionnaireId);
+    const prev = patient.responses.find(
+      (x) => x.questionnaireId === r.questionnaireId && x.completedAt.getTime() < r.completedAt.getTime(),
+    );
+    scales.push({ title: r.questionnaire.title, score: r.score, date: r.completedAt.toISOString(), prev: prev ? prev.score : null });
+  }
+
   return {
     periodFrom: from.toISOString(),
     periodTo: until.toISOString(),
@@ -108,6 +132,7 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     checkinDays,
     weeklyMood,
     meds,
+    scales,
     diagnoses: patient.diagnoses,
     flags: triage.flags.map((f, i) => ({ key: keys[i], kind: f.kind, label: f.label })),
   };

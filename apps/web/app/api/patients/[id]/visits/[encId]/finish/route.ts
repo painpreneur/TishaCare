@@ -5,6 +5,7 @@ import { licenseGate } from "@/lib/license";
 import { recordPatientProgress } from "@/lib/patientProgress";
 import { loadRunningVisit } from "@/lib/visitAccess";
 import { buildVisitOverview } from "@/lib/visitData";
+import { applyTherapy, checkTherapy } from "@/lib/visitTherapyApply";
 import { composeFields, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSnapshot } from "@/lib/visit";
 
 // "Завершить приём": the running visit becomes the done record.
@@ -12,7 +13,8 @@ import { composeFields, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSna
 //   - every triage flag must be acknowledged,
 //   - the reviewed data is frozen into `snapshot`,
 //   - "what's new" is appended to the patient's anamnesis,
-//   - the next appointment, if chosen, is scheduled as a planned encounter.
+//   - the next appointment, if chosen, is scheduled as a planned encounter,
+//   - the therapy decisions are applied to the courses (lib/visitTherapyApply).
 export async function POST(req: NextRequest, { params }: { params: { id: string; encId: string } }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
@@ -26,7 +28,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
   const ws = parseWorkspace(body.workspace);
   ws.plannedDate = parseWorkspace(enc.workspace).plannedDate ?? null;
   const fields = composeFields(parseFields(body.fields), ws);
-  if (VISIT_FIELDS.every((f) => !fields[f].trim())) {
+  const therapy = await checkTherapy(params.id, enc.id, ws.therapy);
+  if ("error" in therapy) return NextResponse.json({ error: `Терапия: ${therapy.error}` }, { status: 400 });
+  const therapyLines = therapy.plan.text;
+  if (VISIT_FIELDS.every((f) => !fields[f].trim()) && !therapyLines) {
     return NextResponse.json({ error: "Протокол пуст: заполните хотя бы один раздел" }, { status: 400 });
   }
 
@@ -90,6 +95,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
       }
     }
 
+    await applyTherapy({
+      patientId: params.id,
+      encounterId: enc.id,
+      doctorId: doctor.id,
+      doctorName: doctor.name,
+      th: ws.therapy,
+      plan: therapy.plan,
+    });
+
     await tx.encounter.update({
       where: { id: enc.id },
       data: {
@@ -100,6 +114,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
         anamnesisUpdate: fields.anamnesisUpdate || null,
         assessment: fields.assessment || null,
         plan: fields.plan || null,
+        therapy: therapyLines || null,
         workspace: ws as unknown as Prisma.InputJsonValue,
         snapshot: snapshot as unknown as Prisma.InputJsonValue,
       },

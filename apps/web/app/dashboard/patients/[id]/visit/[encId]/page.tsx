@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { prisma, syncTitrationDoses } from "@tishacare/db";
+import { prisma, syncTitrationDoses, localToday } from "@tishacare/db";
 import { getCurrentDoctor } from "@/lib/session";
 import { patientAccessWhere } from "@/lib/patientAccess";
 import { buildVisitOverview } from "@/lib/visitData";
@@ -14,7 +14,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
 
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
-    select: { id: true, name: true },
+    select: { id: true, name: true, timezone: true },
   });
   if (!patient) notFound();
 
@@ -42,6 +42,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       doctorName={doctor.name}
       encounterId={enc.id}
       startedAt={startedAt.toISOString()}
+      today={localToday(patient.timezone).toISOString().slice(0, 10)}
       initialFields={{
         complaints: enc.complaints ?? "",
         observations: enc.observations ?? "",

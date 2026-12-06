@@ -9,6 +9,9 @@ import {
   atLocalTime,
   formatDay,
   DEPOT_CHECK_TIME,
+  syncTitrationDoses,
+  readSteps,
+  titrationWatchActive,
 } from "@tishacare/db";
 import { markDepotDone } from "@tishacare/bot-core";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
@@ -50,6 +53,7 @@ async function loadDoses(patientId: string, now = new Date()) {
           createdAt: true,
           form: true,
           nextDoseOn: true,
+          titrationSteps: true,
         },
         orderBy: { name: "asc" },
       },
@@ -114,14 +118,22 @@ async function loadDoses(patientId: string, now = new Date()) {
     }
   }
   doses.sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor) || a.name.localeCompare(b.name));
-  return { doses, patient };
+  // Courses in a titration (or just past it): the home block offers "rash".
+  const rashWatch = patient.medications
+    .filter((m) => {
+      const steps = readSteps(m.titrationSteps);
+      return steps != null && titrationWatchActive(steps, todayDay);
+    })
+    .map((m) => ({ medicationId: m.id, name: m.name }));
+  return { doses, patient, rashWatch };
 }
 
 export async function GET(req: NextRequest) {
   const auth = await resolveMiniAppPatient(req);
   if (!auth) return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
+  await syncTitrationDoses(prisma, { patientId: auth.patientId });
   const res = await loadDoses(auth.patientId);
-  return NextResponse.json({ doses: res?.doses ?? [] });
+  return NextResponse.json({ doses: res?.doses ?? [], rashWatch: res?.rashWatch ?? [] });
 }
 
 export async function POST(req: NextRequest) {

@@ -9,3 +9,4 @@ export * from "./checkin";
 export * from "./medReference";
 export * from "./cognitive";
 export * from "./medSchedule";
+export * from "./titration";

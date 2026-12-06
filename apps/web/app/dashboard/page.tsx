@@ -32,6 +32,7 @@ const FOCUS_BY_FLAG: Record<TriageFlag["kind"], string | null> = {
   poor_tolerability: "medications",
   mdq_positive: "responses",
   phq9_self_harm: "responses",
+  rash: "medications",
 };
 
 function focusFor(flags: TriageFlag[]): string | null {

@@ -426,6 +426,11 @@ model Medication {
   depotNoticeFor DateTime? @db.Date
   /// depot: days past the planned date that still count as covered (null = 7)
   depotGraceDays Int?
+  /// Dose titration: [{ from: "YYYY-MM-DD", dosage, frequency }], ascending.
+  /// dosage/frequency above always mirror the step in force today.
+  titrationSteps Json?
+  /// The step start date the evening-before notice already went out for.
+  titrationNoticeFor DateTime? @db.Date
 
   patient          Patient            @relation(fields: [patientId], references: [id])
   prescriberDoctor Doctor?            @relation(fields: [prescriberDoctorId], references: [id])

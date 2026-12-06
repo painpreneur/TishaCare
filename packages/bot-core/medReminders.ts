@@ -10,6 +10,11 @@ import {
   formatDay,
   DEPOT_NOTICE_TIME,
   DEPOT_CHECK_TIME,
+  Prisma,
+  readSteps,
+  parseDay,
+  titrationWatchActive,
+  syncTitrationDoses,
 } from "@tishacare/db";
 import { openMiniAppKeyboard } from "./menu";
 
@@ -33,11 +38,13 @@ type SlotIntake = {
   status: string;
   scheduledFor: Date;
   tgMessageId: number | null;
-  medication: { name: string; dosage: string };
+  medication: { name: string; dosage: string; titrationSteps: Prisma.JsonValue };
 };
 type SlotPatient = { telegramId: string | null; timezone: string; medReminderDiscreet: boolean };
 
-const slotKeyboard = (firstId: string) =>
+// While a dose is being titrated the slot also offers "rash appeared": for
+// lamotrigine and the like that is the sign the doctor must hear about today.
+const slotKeyboard = (firstId: string, titrating = false) =>
   Markup.inlineKeyboard([
     [Markup.button.callback("✅ Принял всё", `mi:a:${firstId}`)],
     [Markup.button.callback("Отметить по одному", `mi:o:${firstId}`)],
@@ -45,7 +52,14 @@ const slotKeyboard = (firstId: string) =>
       Markup.button.callback("⏰ Через 30 мин", `mi:z:${firstId}`),
       Markup.button.callback("Пропускаю", `mi:s:${firstId}`),
     ],
+    ...(titrating ? [[Markup.button.callback("⚠️ Появилась сыпь", `mi:r:${firstId}`)]] : []),
   ]);
+
+const isTitrating = (intakes: SlotIntake[]) =>
+  intakes.some((i) => {
+    const steps = readSteps(i.medication.titrationSteps);
+    return steps != null && titrationWatchActive(steps, localToday("UTC", i.scheduledFor));
+  });
 
 function slotText(p: SlotPatient, intakes: SlotIntake[], followUp: boolean): string {
   const time = formatLocalTime(intakes[0].scheduledFor, p.timezone);
@@ -59,7 +73,7 @@ function slotText(p: SlotPatient, intakes: SlotIntake[], followUp: boolean): str
 async function sendSlot(telegram: Telegram, p: SlotPatient, intakes: SlotIntake[], followUp: boolean) {
   if (!p.telegramId) return null;
   const msg = await telegram
-    .sendMessage(p.telegramId, slotText(p, intakes, followUp), slotKeyboard(intakes[0].id))
+    .sendMessage(p.telegramId, slotText(p, intakes, followUp), slotKeyboard(intakes[0].id, isTitrating(intakes)))
     .catch((err) => {
       console.error("med slot send failed:", err?.description ?? err);
       return null;
@@ -85,12 +99,68 @@ function groupBySlot<T extends { patientId: string; scheduledFor: Date }>(rows: 
 }
 
 const slotInclude = {
-  medication: { select: { name: true, dosage: true } },
+  medication: { select: { name: true, dosage: true, titrationSteps: true } },
   patient: { select: { telegramId: true, timezone: true, medReminderDiscreet: true } },
 } as const;
 
+const TITRATION_NOTICE_TIME = "19:00";
+
+/**
+ * Dose titration: switch courses to the step whose date has come, and the
+ * evening before a new step tell the patient the new dose. Runs from the
+ * 5-minute med-slots tick and from the daily cron (so doses switch even
+ * without the pinger).
+ */
+export async function runTitration(telegram: Telegram, now = new Date()) {
+  const switched = await syncTitrationDoses(prisma, {}, now);
+  let notices = 0;
+  const meds = await prisma.medication.findMany({
+    where: {
+      status: "active",
+      form: "oral",
+      titrationSteps: { not: Prisma.DbNull },
+      patient: { telegramId: { not: null }, consentAt: { not: null } },
+    },
+    include: { patient: { select: { telegramId: true, timezone: true, medReminderDiscreet: true } } },
+  });
+  for (const m of meds) {
+    const steps = readSteps(m.titrationSteps);
+    if (!steps) continue;
+    const p = m.patient;
+    const today = localToday(p.timezone, now);
+    const tomorrow = addDays(today, 1);
+    const idx = steps.findIndex((s) => parseDay(s.from)?.getTime() === tomorrow.getTime());
+    if (idx <= 0) continue; // the first step is announced at prescription
+    if (now < atLocalTime(today, TITRATION_NOTICE_TIME, p.timezone)) continue;
+    if (m.titrationNoticeFor?.getTime() === tomorrow.getTime()) continue;
+    const claimed = await prisma.medication.updateMany({
+      where: { id: m.id, OR: [{ titrationNoticeFor: null }, { titrationNoticeFor: { not: tomorrow } }] },
+      data: { titrationNoticeFor: tomorrow },
+    });
+    if (claimed.count === 0 || !p.telegramId) continue;
+    const s = steps[idx];
+    const text = p.medReminderDiscreet
+      ? "С завтра по плану врача меняется доза одного из препаратов. Подробности в приложении, раздел «Медикаменты»."
+      : `С завтра по плану врача новая доза: ${m.name}, ${s.dosage}, ${s.frequency} раз/день. Напоминания пойдут уже с ней.`;
+    await telegram.sendMessage(p.telegramId, text).catch(() => {});
+    notices++;
+  }
+  return { switched, notices };
+}
+
 export async function runMedSlots(telegram: Telegram, now = new Date()) {
-  const stats = { created: 0, sent: 0, snoozed: 0, followUps: 0, expired: 0, depot: { notices: 0, checks: 0, expired: 0 } };
+  const stats = {
+    created: 0,
+    sent: 0,
+    snoozed: 0,
+    followUps: 0,
+    expired: 0,
+    depot: { notices: 0, checks: 0, expired: 0 },
+    titration: { switched: 0, notices: 0 },
+  };
+
+  // 0. Doses of titrated courses follow today's step before slots are built.
+  stats.titration = await runTitration(telegram, now);
 
   // 1. Materialise due doses.
   const patients = await prisma.patient.findMany({
@@ -354,7 +424,7 @@ async function loadSlot(intakeId: string, telegramId: string) {
   if (!first || first.patient.telegramId !== telegramId) return null;
   const intakes = await prisma.medicationIntake.findMany({
     where: { patientId: first.patientId, scheduledFor: first.scheduledFor, medication: { form: "oral" } },
-    include: { medication: { select: { name: true, dosage: true } } },
+    include: { medication: { select: { name: true, dosage: true, titrationSteps: true } } },
     orderBy: { medication: { name: "asc" } },
   });
   return { intakes, time: formatLocalTime(first.scheduledFor, first.patient.timezone) };
@@ -424,6 +494,34 @@ export function registerMedReminders(bot: Telegraf) {
   });
 
   // One drug in the per-drug view: taken / skipped, then re-render.
+  // "Появилась сыпь" during titration: a report on each titrated course in the
+  // slot (it lands in the doctor's triage), and a plain "contact your doctor".
+  bot.action(/^mi:r:(\w+)$/, async (ctx) => {
+    const slot = await loadSlot(ctx.match[1], String(ctx.from.id));
+    if (!slot) return ctx.answerCbQuery("Не нашёл этот приём");
+    const meds = await prisma.medication.findMany({
+      where: {
+        id: { in: slot.intakes.map((i) => i.medicationId) },
+        titrationSteps: { not: Prisma.DbNull },
+      },
+      select: { id: true, patientId: true },
+    });
+    await prisma.medicationReport.createMany({
+      data: meds.map((m) => ({
+        medicationId: m.id,
+        patientId: m.patientId,
+        sideEffectTags: "rash",
+        note: "Отмечено в боте во время титрации",
+      })),
+    });
+    await ctx.answerCbQuery("Записал");
+    return ctx.reply(
+      "Записал, врач увидит это у себя. Сыпь при повышении дозы важно показать врачу: свяжитесь с ним сегодня. " +
+        "Если сыпь быстро распространяется, поднялась температура или появились язвочки во рту или на губах, " +
+        "не ждите и обратитесь за неотложной помощью (103)."
+    );
+  });
+
   bot.action(/^mi:([tx]):(\w+)$/, async (ctx) => {
     const [, act, id] = ctx.match;
     const slot = await loadSlot(id, String(ctx.from.id));

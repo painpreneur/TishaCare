@@ -12,6 +12,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceArea,
+  ReferenceLine,
   ResponsiveContainer,
   TooltipProps,
 } from "recharts";
@@ -161,11 +162,14 @@ export default function WellbeingChart({
   data,
   coverage = [],
   coverageName,
+  markers = [],
 }: {
   data: WellbeingPoint[];
   /** depot injection coverage, drawn as a band under the sleep strip */
   coverage?: CoverBand[];
   coverageName?: string;
+  /** dose changes (titration steps), "YYYY-MM-DD" */
+  markers?: { day: string; label: string; title?: string }[];
 }) {
   const [showEnergy, setShowEnergy] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -207,6 +211,9 @@ export default function WellbeingChart({
     .filter((b) => b.x2 > b.x1);
   const hasCover = bands.length > 0;
   const coverKinds = new Set(bands.map((b) => b.kind));
+  const doseLines = markers
+    .map((m) => ({ ...m, x: toT(m.day) }))
+    .filter((m) => m.x >= xDomain[0] && m.x <= xDomain[1]);
 
   const AXIS_W = 62;
   const margin = { top: 6, right: 12, bottom: 0, left: 0 };
@@ -255,6 +262,16 @@ export default function WellbeingChart({
               isAnimationActive={false}
             />
           )}
+          {doseLines.map((m, i) => (
+            <ReferenceLine
+              key={i}
+              yAxisId="mood"
+              x={m.x}
+              stroke="#8a94a6"
+              strokeDasharray="3 3"
+              label={{ value: m.label, position: "insideTopRight", fontSize: 10, fill: "#6b7684" }}
+            />
+          ))}
           <Area
             yAxisId="mood"
             type="monotone"
@@ -350,6 +367,11 @@ export default function WellbeingChart({
             <i className="wb-dot" style={{ background: "#22b8b0" }} /> приём
             <i className="wb-dot" style={{ background: "#f2a93b" }} /> частично
             <i className="wb-dot wb-dot--empty" /> пропуск
+          </span>
+        )}
+        {doseLines.length > 0 && (
+          <span title={doseLines.map((m) => m.title ?? m.label).join("\n")}>
+            <i className="wb-swatch" style={{ background: "#8a94a6", height: 2 }} /> смена дозы
           </span>
         )}
         {hasCover && (

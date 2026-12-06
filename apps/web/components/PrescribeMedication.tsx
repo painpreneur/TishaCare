@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import DrugFields from "@/components/DrugFields";
+import TitrationFields, { stepsBody, stepsError, type StepDraft } from "@/components/TitrationFields";
 import DoseScheduleFields, {
   EMPTY_SCHEDULE,
   scheduleBody,
@@ -17,15 +18,17 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
   const [dosage, setDosage] = useState("");
   const [schedule, setSchedule] = useState<DoseSchedule>(EMPTY_SCHEDULE);
   const [reason, setReason] = useState("");
+  const [steps, setSteps] = useState<StepDraft[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    if (!name.trim() || !dosage.trim()) {
+    const titrating = schedule.form === "oral" && steps != null;
+    if (!name.trim() || (!titrating && !dosage.trim())) {
       setError("Заполните название и дозировку");
       return;
     }
-    const schedErr = scheduleError(schedule);
+    const schedErr = titrating ? stepsError(steps) : scheduleError(schedule);
     if (schedErr) {
       setError(schedErr);
       return;
@@ -35,7 +38,13 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
     const res = await fetch(`/api/patients/${patientId}/medications`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, dosage, reason, ...scheduleBody(schedule) }),
+      body: JSON.stringify({
+        name,
+        dosage,
+        reason,
+        ...scheduleBody(schedule),
+        ...(titrating ? stepsBody(steps) : {}),
+      }),
     });
     setSaving(false);
     if (!res.ok) {
@@ -47,6 +56,7 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
     setDosage("");
     setSchedule(EMPTY_SCHEDULE);
     setReason("");
+    setSteps(null);
     setOpen(false);
     router.refresh();
   }
@@ -64,7 +74,8 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
       </div>
-      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace />
+      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace hideFrequency={steps != null} />
+      {schedule.form === "oral" && <TitrationFields drugName={name} value={steps} onChange={setSteps} />}
       <div className="field">
         <label>Показание</label>
         <input value={reason} onChange={(e) => setReason(e.target.value)} />

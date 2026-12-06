@@ -4,6 +4,7 @@ import {
   sendDueCheckinReminders,
   sendDueEncounterReminders,
   sendDueReengagement,
+  runTitration,
 } from "@tishacare/bot-core";
 
 // Vercel invokes cron jobs with `Authorization: Bearer $CRON_SECRET` — see
@@ -15,10 +16,12 @@ export async function GET(req: NextRequest) {
   }
 
   // Med-intake nudges are per dose time now: /api/cron/med-slots.
-  const [checkins, encounters, reengagement] = await Promise.all([
+  // Titrated doses also switch here, so they follow the plan without the pinger.
+  const [checkins, encounters, reengagement, titration] = await Promise.all([
     sendDueCheckinReminders(bot.telegram),
     sendDueEncounterReminders(bot.telegram),
     sendDueReengagement(bot.telegram),
+    runTitration(bot.telegram),
   ]);
-  return NextResponse.json({ ok: true, checkins, encounters, reengagement });
+  return NextResponse.json({ ok: true, checkins, encounters, reengagement, titration });
 }

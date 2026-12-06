@@ -1,5 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, medScheduleLabel, formatDay } from "@tishacare/db";
+import {
+  prisma,
+  Prisma,
+  medScheduleLabel,
+  formatDay,
+  localToday,
+  currentStepIndex,
+  readSteps,
+  titrationLabel,
+} from "@tishacare/db";
 import { parseMedSchedule } from "@/lib/medication";
 import { getCurrentDoctor } from "@/lib/session";
 import { canDoctorAccessPatient } from "@/lib/patientAccess";
@@ -78,15 +87,22 @@ async function editCourse(
     return NextResponse.json({ error: "Изменять можно только текущий курс" }, { status: 400 });
   }
   const name = typeof body.name === "string" ? body.name.trim() : "";
-  const dosage = typeof body.dosage === "string" ? body.dosage.trim() : "";
+  const schedule = parseMedSchedule(body);
+  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
+  const steps = schedule.titration;
+  const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { timezone: true } });
+  const today = localToday(patient?.timezone ?? "Europe/Moscow");
+  // A titrated course takes its dose and count from the step in force today.
+  const step = steps ? steps[currentStepIndex(steps, today)] : null;
+  const dosage = step ? step.dosage : typeof body.dosage === "string" ? body.dosage.trim() : "";
   if (!name || !dosage) {
     return NextResponse.json({ error: "Заполните название и дозировку" }, { status: 400 });
   }
-  const schedule = parseMedSchedule(body);
-  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
   const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) || null : null;
 
-  const s = schedule.data;
+  const s = { ...schedule.data, frequency: step ? step.frequency : schedule.data.frequency };
+  const oldSteps = readSteps(med.titrationSteps);
+  const titrationChanged = JSON.stringify(steps) !== JSON.stringify(oldSteps);
   const scheduleChanged =
     s.form !== med.form ||
     s.frequency !== med.frequency ||
@@ -101,6 +117,8 @@ async function editCourse(
         dosage,
         reason,
         ...s,
+        titrationSteps: steps ? (steps as unknown as Prisma.InputJsonArray) : Prisma.DbNull,
+        ...(titrationChanged ? { titrationNoticeFor: null } : {}),
         ...(scheduleChanged
           ? {
               depotNoticeFor: null,
@@ -122,6 +140,9 @@ async function editCourse(
   const oldLabel = medScheduleLabel(med);
   const newLabel = medScheduleLabel(s);
   if (oldLabel !== newLabel) changes.push(`приём: ${oldLabel} → ${newLabel}`);
+  if (titrationChanged) {
+    changes.push(steps ? `титрация: ${titrationLabel(steps, today)}` : "титрация отменена");
+  }
   if (s.nextDoseOn && s.nextDoseOn.getTime() !== med.nextDoseOn?.getTime()) {
     changes.push(`следующий укол: ${formatDay(s.nextDoseOn)}`);
   }

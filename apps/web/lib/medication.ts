@@ -1,4 +1,4 @@
-import { parseDay } from "@tishacare/db/client";
+import { parseDay, parseSteps, type TitrationStep } from "@tishacare/db/client";
 
 export const MED_STATUSES = ["active", "stopped", "switched"] as const;
 export type MedStatus = (typeof MED_STATUSES)[number];
@@ -27,6 +27,7 @@ export const SIDE_EFFECT_TAGS: { id: string; label: string }[] = [
   { id: "headache", label: "Головная боль" },
   { id: "dizziness", label: "Головокружение" },
   { id: "gi", label: "ЖКТ" },
+  { id: "rash", label: "Сыпь" },
 ];
 
 export const SIDE_EFFECT_TAG_LABEL: Record<string, string> = Object.fromEntries(
@@ -58,6 +59,7 @@ export function parseMedSchedule(body: {
   intervalDays?: unknown;
   nextDoseOn?: unknown;
   graceDays?: unknown;
+  titration?: unknown;
 }):
   | {
       ok: true;
@@ -68,6 +70,8 @@ export function parseMedSchedule(body: {
         nextDoseOn: Date | null;
         depotGraceDays: number | null;
       };
+      /** oral dose steps, null when the course has none */
+      titration: TitrationStep[] | null;
     }
   | { ok: false; error: string } {
   if (body.form === "depot") {
@@ -87,6 +91,16 @@ export function parseMedSchedule(body: {
     return {
       ok: true,
       data: { form: "depot", frequency: 1, intervalDays: interval, nextDoseOn: next, depotGraceDays: grace },
+      titration: null,
+    };
+  }
+  if (Array.isArray(body.titration) && body.titration.length > 0) {
+    const t = parseSteps(body.titration);
+    if (!t.ok) return { ok: false, error: t.error };
+    return {
+      ok: true,
+      data: { form: "oral", frequency: t.steps[0].frequency, intervalDays: null, nextDoseOn: null, depotGraceDays: null },
+      titration: t.steps,
     };
   }
   const f = body.frequency;
@@ -96,5 +110,6 @@ export function parseMedSchedule(body: {
   return {
     ok: true,
     data: { form: "oral", frequency: f, intervalDays: null, nextDoseOn: null, depotGraceDays: null },
+    titration: null,
   };
 }

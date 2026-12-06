@@ -13,7 +13,7 @@ import DoseScheduleFields, {
   scheduleError,
   type DoseSchedule,
 } from "@/components/DoseScheduleFields";
-import { medScheduleLabel } from "@tishacare/db/client";
+import { medScheduleLabel, readSteps, titrationLabel, dateOnly } from "@tishacare/db/client";
 
 interface Report {
   id: string;
@@ -32,6 +32,7 @@ interface Medication {
   form: string;
   intervalDays: number | null;
   nextDoseOn: string | null;
+  titrationSteps: unknown;
   status: string;
   reason: string | null;
   startedAt: string;
@@ -211,6 +212,17 @@ export default function MedicationsPanel() {
         <div>
           <strong>{m.name}</strong>, {m.dosage}, {medScheduleLabel(m)}
         </div>
+        {m.status === "active" &&
+          (() => {
+            const steps = readSteps(m.titrationSteps);
+            if (!steps) return null;
+            const t = new Date();
+            return (
+              <div className="hint">
+                Доза по шагам: {titrationLabel(steps, dateOnly(t.getFullYear(), t.getMonth() + 1, t.getDate()))}
+              </div>
+            );
+          })()}
         <div className="hint">
           с {d(m.startedAt)}
           {m.endedAt && ` по ${d(m.endedAt)}`}

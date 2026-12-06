@@ -4,6 +4,7 @@ import { BECK_CODE, MDQ_CODE, interpretMdq, mdqScore } from "./clinical";
 import { PHQ9_DEF, YMRS_DEF, PHQ9_ITEM9_INDEX, scoreSum } from "./questionnaires";
 import { BALANCE_WHEEL_CODE, BALANCE_WHEEL_TITLE, interpretBalanceWheel } from "./lifeBalance";
 import { generateInviteCode, generateConnectCode } from "./invite";
+import { seedCareScenarios } from "./seedDemoCare";
 import {
   COGNITIVE_TEST_CODE,
   COGNITIVE_TEST_TITLE,
@@ -639,6 +640,14 @@ async function main() {
     console.log(`Unlocks for ${patient.name}: ${unlocks.join(", ") || "none"}`);
   }
 
+  // Medication scenarios (marks, depot coverage, titration, rash) + МКБ-10.
+  const { olga } = await seedCareScenarios(prisma, {
+    clinicId: clinic.id,
+    doctorId: doctor.id,
+    ivanId: patients[0].id,
+    mariaId: patients[1].id,
+  });
+
   const unclaimedPatient = await prisma.patient.create({
     data: {
       name: "Пётр Сидоров",
@@ -651,8 +660,9 @@ async function main() {
   console.log(`Doctor login (clinic member): member@demo.local / demo1234`);
   console.log(`Doctor login (solo):          solo@demo.local / demo1234`);
   console.log(`Patient web login:     patient@demo.local / demo1234`);
+  console.log(`Mini App in a browser: /miniapp?devTelegramId=${DEV_FIXTURE_TELEGRAM_ID} (Иван Петров)`);
   console.log(
-    `Connected patients: ${patients.map((p) => p.name).join(", ")}`
+    `Connected patients: ${[...patients, olga].map((p) => p.name).join(", ")}`
   );
   console.log(
     `Unclaimed patient (test "Подключить пациента"): ${unclaimedPatient.name} -> ${unclaimedPatient.inviteCode}`

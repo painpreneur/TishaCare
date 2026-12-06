@@ -17,6 +17,7 @@ import {
 } from "@/lib/visitPlan";
 import { decisionLine, decisionPatientLine, type TherapyWorkspace } from "@/lib/visitTherapy";
 import { therapyMeds } from "@/components/VisitTherapy";
+import { PHQ_ITEM9, phqScore } from "@/lib/visitScales";
 
 const ANTIPSYCHOTIC =
   /кветиап|оланзап|рисперид|арипипр|клозап|карипраз|луразид|зипрасид|галоперид|палиперид|сероквел|зипрекс/i;
@@ -41,11 +42,17 @@ function suggestions(overview: VisitOverview, ws: VisitWorkspace, today: string)
   if (li) out.push({ t: tpl("lithium"), why: `${li}: изменение дозы` });
   const aed = hit(AED);
   if (aed) out.push({ t: tpl("cbc"), why: `${aed}: изменение терапии` });
+  const visitPhq = ws.scales.phq.mode === "done" ? ws.scales.phq.answers : null;
   if ((ws.statusChips.suicide ?? []).some((x) => x !== "отрицает")) {
     out.push({ t: tpl("safety"), why: "в статусе отмечены суицидальные мысли" });
+  } else if (visitPhq && (visitPhq[PHQ_ITEM9] ?? 0) > 0) {
+    out.push({ t: tpl("safety"), why: "PHQ-9 на приёме: пункт 9 выше нуля" });
   }
   const phq = (overview.scales ?? []).find((s) => /PHQ/i.test(s.title));
-  if (phq && phq.score >= 10) out.push({ t: tpl("phq"), why: `последний PHQ-9: ${phq.score} баллов` });
+  if (visitPhq) {
+    const n = phqScore(visitPhq);
+    if (n >= 10) out.push({ t: tpl("phq"), why: `PHQ-9 на приёме: ${n} баллов, проверить динамику` });
+  } else if (phq && phq.score >= 10) out.push({ t: tpl("phq"), why: `последний PHQ-9: ${phq.score} баллов` });
   if (overview.sleep.value !== null && overview.sleep.value < 6.5) {
     out.push({ t: tpl("sleep"), why: `сон в среднем ${fmtNum(overview.sleep.value)} ч` });
   }

@@ -303,6 +303,11 @@ model Encounter {
   // resources and goals (also appended to Patient.resources).
   somatic      String?
   resources    String?
+  // Visit mode "Шкалы": the protocol lines (PHQ-9 at the visit, the doctor's
+  // YMRS, CGI-S) and the two clinician-rated scores, for their history.
+  scales       String?
+  ymrsClinician Int?
+  cgiS         Int?
   createdAt    DateTime @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)

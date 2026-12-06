@@ -5,6 +5,7 @@
 
 import { emptyTherapy, parseTherapy, type TherapyWorkspace } from "./visitTherapy";
 import { allPlanItems, emptyPlan, parsePlan, planProtocolLines, type PlanReview, type PlanWorkspace } from "./visitPlan";
+import { emptyScales, parseScales, type ScaleBase, type ScaleWorkspace } from "./visitScales";
 import type { TitrationStep } from "@tishacare/db/client";
 
 export const VISIT_SECTIONS = [
@@ -13,6 +14,7 @@ export const VISIT_SECTIONS = [
   { id: "complaints", label: "Жалобы" },
   { id: "status", label: "Психический статус" },
   { id: "anamnesis", label: "Анамнез: что нового" },
+  { id: "scales", label: "Шкалы" },
   { id: "assessment", label: "Оценка и терапия" },
   { id: "plan", label: "План" },
 ] as const;
@@ -108,6 +110,8 @@ export interface VisitWorkspace {
   therapy: TherapyWorkspace;
   /** plan points and the review of the previous plan (lib/visitPlan) */
   plan: PlanWorkspace;
+  /** PHQ-9 at the visit, the doctor's YMRS and CGI-S (lib/visitScales) */
+  scales: ScaleWorkspace;
   /** set when the visit was started from a planned appointment, so "Прервать"
    *  can put it back */
   plannedDate?: string | null;
@@ -118,7 +122,7 @@ export const MAX_NOTE_LEN = 500;
 export const MAX_FIELD_LEN = 10000;
 
 export function emptyWorkspace(): VisitWorkspace {
-  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy(), plan: emptyPlan() };
+  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy(), plan: emptyPlan(), scales: emptyScales() };
 }
 
 const SECTION_IDS = new Set<string>(VISIT_SECTIONS.map((s) => s.id));
@@ -160,6 +164,7 @@ export function parseWorkspace(v: unknown): VisitWorkspace {
   if (typeof r.plannedDate === "string") ws.plannedDate = r.plannedDate;
   ws.therapy = parseTherapy(r.therapy);
   ws.plan = parsePlan(r.plan);
+  ws.scales = parseScales(r.scales);
   return ws;
 }
 
@@ -219,6 +224,18 @@ export function flagKeys(flags: { kind: string }[]): string[] {
     seen.set(f.kind, n + 1);
     return `${f.kind}#${n}`;
   });
+}
+
+/**
+ * Flags the visit itself answered: a PHQ-9 taken at the visit raises the
+ * item-9 flag while the doctor is looking at that very result, so it counts
+ * as noted. Returns the acks to add.
+ */
+export function visitAnsweredFlags(flags: { key: string; kind: string }[], ws: VisitWorkspace): Record<string, FlagAck> {
+  if (ws.scales.phq.mode !== "done") return {};
+  return Object.fromEntries(
+    flags.filter((f) => f.kind === "phq9_self_harm" && !ws.flagAcks[f.key]).map((f) => [f.key, "noted" as FlagAck]),
+  );
 }
 
 export function isSectionReady(id: VisitSectionId, ws: VisitWorkspace, flagCount: number, flagKeyList: string[]): boolean {
@@ -287,6 +304,8 @@ export interface VisitSnapshot extends VisitOverview {
   flagAcks: Record<string, FlagAck>;
   planReview?: Record<string, PlanReview>;
   asked?: string[];
+  /** what the visit's scales were compared with */
+  scaleBase?: ScaleBase;
   frozenAt: string;
 }
 

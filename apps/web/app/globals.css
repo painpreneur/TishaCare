@@ -2929,3 +2929,18 @@ table.responses td {
 .visit-record-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
 .visit-line { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
 @media (max-width: 900px) { .visit-record-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Visit mode: scales */
+.visit-scales { display: flex; flex-direction: column; gap: 14px; }
+.visit-scale { border: 1px solid #e2e6ec; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.visit-scale-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
+.visit-scale-head strong { font-size: 16px; }
+.visit-scale-head .visit-muted { flex: 1 1 200px; }
+.visit-tag { font-size: 12px; background: #eef1f4; padding: 2px 8px; border-radius: 10px; }
+.visit-tag.clinical { background: #eef1ff; color: #3a52d6; }
+.visit-scale-progress { display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.visit-scale-result { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 15px; }
+.visit-scale-score { font-size: 26px; font-weight: 700; }
+.visit-scale-change { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid #f0f2f5; max-width: 420px; }
+.visit-worse { color: #a02828; font-weight: 600; }
+.visit-better { color: #1f7a3d; font-weight: 600; }

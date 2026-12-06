@@ -3,7 +3,7 @@ import { assessPatient } from "@/lib/triage";
 import { intakeStats } from "@/lib/intakes";
 import { injectionDays } from "@/lib/depotCoverage";
 import { tagsToLabels } from "@/lib/medication";
-import { flagKeys, type VisitOverview } from "@/lib/visit";
+import { flagKeys, type PrevPlanItem, type VisitOverview } from "@/lib/visit";
 
 // Server side of visit mode: the "since the last appointment" numbers and the
 // triage flags the doctor reviews. The same function feeds the live screen and
@@ -41,6 +41,7 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
         select: { medicationId: true, scheduledFor: true, status: true, respondedAt: true },
       },
       responses: { include: { questionnaire: true }, orderBy: { completedAt: "desc" }, take: 30 },
+      safetyPlan: { select: { updatedAt: true } },
       medications: {
         where: { status: "active" },
         orderBy: { startedAt: "asc" },
@@ -122,6 +123,43 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     scales.push({ title: r.questionnaire.title, score: r.score, date: r.completedAt.toISOString(), prev: prev ? prev.score : null });
   }
 
+  // The plan still open from earlier visits (normally the last one; a point
+  // nobody judged carries over), judged by the data where the data can tell.
+  const openPlan = await prisma.planItem.findMany({
+    where: { patientId, status: "open", encounter: { status: "done", date: { lt: until } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const days = Math.max(1, Math.round(span / DAY));
+  const sleepDays = new Set(patient.sleepEntries.filter((e) => inPeriod(e.date)).map((e) => e.date.toISOString().slice(0, 10))).size;
+  const ddmm = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+  const prevPlan: PrevPlanItem[] = openPlan.map((i) => {
+    let result: string | null = null;
+    let ok: boolean | null = null;
+    if (i.kind === "diary_sleep" || i.kind === "diary_mood") {
+      const n = i.kind === "diary_sleep" ? sleepDays : checkinDays;
+      result = `${n} из ${days} дн.`;
+      ok = n >= 0.7 * days;
+    } else if (i.kind === "scale" && i.ref) {
+      const r = patient.responses.find((x) => x.questionnaire.code === i.ref && x.completedAt.getTime() > from.getTime() && x.completedAt.getTime() <= until.getTime());
+      result = r ? `пройден ${ddmm(r.completedAt)}: ${r.score} баллов` : "не пройден";
+      ok = !!r;
+    } else if (i.kind === "safety") {
+      const upd = patient.safetyPlan?.updatedAt;
+      const fresh = !!upd && upd.getTime() > from.getTime();
+      result = fresh ? `обновлён ${ddmm(upd!)}` : "не обновлялся";
+      ok = fresh;
+    }
+    return {
+      id: i.id,
+      kind: i.kind,
+      title: i.title,
+      who: i.who,
+      due: i.dueOn ? i.dueOn.toISOString().slice(0, 10) : null,
+      result,
+      ok,
+    };
+  });
+
   return {
     periodFrom: from.toISOString(),
     periodTo: until.toISOString(),
@@ -133,6 +171,7 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     weeklyMood,
     meds,
     scales,
+    prevPlan,
     diagnoses: patient.diagnoses,
     flags: triage.flags.map((f, i) => ({ key: keys[i], kind: f.kind, label: f.label })),
   };

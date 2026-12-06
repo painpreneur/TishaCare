@@ -142,6 +142,9 @@ model Patient {
   // last change; the encounter history below is the append-only record.
   anamnesisUpdatedAt   DateTime?
   anamnesisUpdatedById String?
+  // Resources and goals noted at appointments (visit mode), dated entries,
+  // appended like the anamnesis: "что помогает", what the patient wants.
+  resources            String?
 
   // Opt-in "time to take your meds" nudges in the bot, one per intake time
   // (Medication.times). Driven by /api/cron/med-slots, which an external pinger
@@ -164,6 +167,7 @@ model Patient {
   clinic          Clinic?                @relation(fields: [clinicId], references: [id])
   careLinks       CareLink[]
   encounters      Encounter[]
+  planItems       PlanItem[]
   checkIns           CheckIn[]
   responses          QuestionnaireResponse[]
   questionnaireDrafts QuestionnaireDraft[]
@@ -295,11 +299,16 @@ model Encounter {
   snapshot     Json?
   // Visit mode: the therapy decisions as one protocol paragraph ("Терапия").
   therapy      String?
+  // Visit mode protocol: somatic complaints and side effects; the patient's
+  // resources and goals (also appended to Patient.resources).
+  somatic      String?
+  resources    String?
   createdAt    DateTime @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctor  Doctor  @relation(fields: [doctorId], references: [id])
   medicationChanges MedicationChange[]
+  planItems         PlanItem[]
 
   @@index([patientId])
   @@index([doctorId, status])
@@ -588,4 +597,38 @@ model MedicationChange {
 
   @@unique([encounterId, key])
   @@index([medicationId])
+}
+
+// A point of the plan made at an appointment (visit mode): a diary to keep,
+// a questionnaire, tests, a recommendation to the patient, a task for the
+// doctor, a question for next time. Reviewed at the next appointment, which
+// closes it (status) with what the data showed.
+model PlanItem {
+  id          String    @id @default(cuid())
+  patientId   String
+  encounterId String
+  // the visit-side id, unique per appointment, so a retried finish adds nothing twice
+  key         String
+  // "diary_sleep" | "diary_mood" | "scale" | "tests" | "safety" | "rec" | "task" | "next" | "other"
+  kind        String
+  title       String
+  // "patient" | "doctor"
+  who         String
+  // a scale item: the questionnaire code (e.g. "PHQ9")
+  ref         String?
+  dueOn       DateTime? @db.Date
+  // where it came from, e.g. "из заметки 23 мин", "шаблон", "по данным приёма"
+  origin      String?
+  // "open" | "done" | "not_done"
+  status      String    @default("open")
+  result      String?
+  closedAt    DateTime?
+  closedInEncounterId String?
+  createdAt   DateTime  @default(now())
+
+  patient   Patient   @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+
+  @@unique([encounterId, key])
+  @@index([patientId, status])
 }

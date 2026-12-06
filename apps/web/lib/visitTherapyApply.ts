@@ -1,5 +1,4 @@
 import { prisma, Prisma, readSteps, localToday, syncTitrationDoses, currentStepIndex } from "@tishacare/db";
-import { notifyPatientTelegram } from "@/lib/patientNotify";
 import {
   decisionLine,
   decisionPatientLine,
@@ -87,17 +86,17 @@ const isoDay = (d: Date) => d.toISOString().slice(0, 10);
 /**
  * Writes the decisions: each change to a course together with its
  * MedicationChange row, keyed by (visit, course), so a retried finish skips
- * what is already done. The patient gets one bot message listing the changes.
+ * what is already done. Returns the patient-facing lines for what it applied
+ * (the caller tells the patient once the visit is saved).
  */
 export async function applyTherapy(opts: {
   patientId: string;
   encounterId: string;
   doctorId: string;
-  doctorName: string;
   th: TherapyWorkspace;
   plan: TherapyPlan;
-}): Promise<void> {
-  const { patientId, encounterId, doctorId, doctorName, th, plan } = opts;
+}): Promise<string[]> {
+  const { patientId, encounterId, doctorId, th, plan } = opts;
   const { today, meds } = plan;
   const now = new Date();
   const told: string[] = [];
@@ -173,13 +172,5 @@ export async function applyTherapy(opts: {
 
   // an advanced step starts today: put the dose (and count) on it now
   await syncTitrationDoses(prisma, { patientId });
-
-  if (told.length) {
-    await notifyPatientTelegram(
-      patientId,
-      `${doctorName} по итогам приёма изменил(а) терапию:\n` +
-        told.map((l) => `• ${l}`).join("\n") +
-        "\nПодробности в приложении, раздел «Медикаменты».",
-    );
-  }
+  return told;
 }

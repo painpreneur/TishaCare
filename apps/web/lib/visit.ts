@@ -4,6 +4,7 @@
 // Encounter into a done record with a frozen snapshot of what was reviewed.
 
 import { emptyTherapy, parseTherapy, type TherapyWorkspace } from "./visitTherapy";
+import { allPlanItems, emptyPlan, parsePlan, planProtocolLines, type PlanReview, type PlanWorkspace } from "./visitPlan";
 import type { TitrationStep } from "@tishacare/db/client";
 
 export const VISIT_SECTIONS = [
@@ -17,28 +18,52 @@ export const VISIT_SECTIONS = [
 ] as const;
 export type VisitSectionId = (typeof VISIT_SECTIONS)[number]["id"];
 
-/** Text fields the visit writes. All but anamnesisUpdate are Encounter's own. */
-export const VISIT_FIELDS = ["complaints", "observations", "anamnesisUpdate", "assessment", "plan"] as const;
+/** Protocol text fields the visit writes, in protocol order (Encounter columns). */
+export const VISIT_FIELDS = [
+  "complaints",
+  "observations",
+  "somatic",
+  "anamnesisUpdate",
+  "resources",
+  "assessment",
+  "plan",
+] as const;
 export type VisitField = (typeof VISIT_FIELDS)[number];
 export type VisitFields = Record<VisitField, string>;
 
 export const VISIT_FIELD_LABEL: Record<VisitField, string> = {
   complaints: "Жалобы",
   observations: "Психический статус",
+  somatic: "Соматика и побочные эффекты",
   anamnesisUpdate: "Анамнез: что нового",
+  resources: "Ресурсы и цели",
   assessment: "Оценка",
   plan: "План",
 };
 
-/** Where an in-talk note can be filed. "draft" keeps it out of the protocol. */
-export const NOTE_TARGETS = [...VISIT_FIELDS, "draft"] as const;
+/**
+ * Where an in-talk note can be filed: a protocol field, a plan point
+ * (recommendation to the patient, task for the doctor, ask next time), or
+ * "draft", which keeps it out of everything.
+ */
+export const NOTE_TARGETS = [...VISIT_FIELDS, "rec", "task", "next", "draft"] as const;
 export type NoteTarget = (typeof NOTE_TARGETS)[number];
 export const NOTE_TARGET_LABEL: Record<NoteTarget, string> = {
   ...VISIT_FIELD_LABEL,
   observations: "Статус",
+  somatic: "Соматика, побочные",
   anamnesisUpdate: "Анамнез",
+  plan: "План: комментарий",
+  rec: "Рекомендация пациенту",
+  task: "Задача врачу",
+  next: "Спросить в следующий раз",
   draft: "Только черновик",
 };
+export const NOTE_TARGET_GROUPS: { label: string; targets: NoteTarget[] }[] = [
+  { label: "В протокол", targets: ["complaints", "observations", "somatic", "assessment", "plan"] },
+  { label: "Ещё и в карту пациента", targets: ["anamnesisUpdate", "resources"] },
+  { label: "Пациенту и на потом", targets: ["rec", "task", "next", "draft"] },
+];
 
 export const STATUS_CHIPS: { id: string; label: string; options: string[]; multi?: boolean }[] = [
   { id: "consc", label: "Сознание", options: ["ясное", "помрачённое"] },
@@ -81,6 +106,8 @@ export interface VisitWorkspace {
   nextDate: string | null;
   /** decisions per course and courses started at the visit (lib/visitTherapy) */
   therapy: TherapyWorkspace;
+  /** plan points and the review of the previous plan (lib/visitPlan) */
+  plan: PlanWorkspace;
   /** set when the visit was started from a planned appointment, so "Прервать"
    *  can put it back */
   plannedDate?: string | null;
@@ -91,7 +118,7 @@ export const MAX_NOTE_LEN = 500;
 export const MAX_FIELD_LEN = 10000;
 
 export function emptyWorkspace(): VisitWorkspace {
-  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy() };
+  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy(), plan: emptyPlan() };
 }
 
 const SECTION_IDS = new Set<string>(VISIT_SECTIONS.map((s) => s.id));
@@ -132,6 +159,7 @@ export function parseWorkspace(v: unknown): VisitWorkspace {
   if (typeof r.nextDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.nextDate)) ws.nextDate = r.nextDate;
   if (typeof r.plannedDate === "string") ws.plannedDate = r.plannedDate;
   ws.therapy = parseTherapy(r.therapy);
+  ws.plan = parsePlan(r.plan);
   return ws;
 }
 
@@ -160,10 +188,10 @@ function sentence(t: string): string {
 
 /**
  * Final protocol text per field: what the doctor typed, then (status only) the
- * chips paragraph, then the notes filed there. One rule for the preview and for
- * what finishing stores.
+ * chips paragraph, then the notes filed there, then (plan only) the plan
+ * points. One rule for the preview and for what finishing stores.
  */
-export function composeFields(fields: VisitFields, ws: VisitWorkspace): VisitFields {
+export function composeFields(fields: VisitFields, ws: VisitWorkspace, startedAt: string): VisitFields {
   const out = {} as VisitFields;
   for (const f of VISIT_FIELDS) {
     const parts: string[] = [];
@@ -174,6 +202,10 @@ export function composeFields(fields: VisitFields, ws: VisitWorkspace): VisitFie
     if (fields[f].trim()) parts.push(fields[f].trim());
     const filed = ws.notes.filter((n) => n.to.includes(f)).map((n) => sentence(n.text));
     if (filed.length) parts.push(filed.join(" "));
+    if (f === "plan") {
+      const points = planProtocolLines(allPlanItems(ws.notes, ws.plan, startedAt, ws.nextDate));
+      if (points.length) parts.push(points.join("\n"));
+    }
     out[f] = parts.join("\n");
   }
   return out;
@@ -231,14 +263,30 @@ export interface VisitOverview {
     /** side-effect tags from the patient's reports in the period */
     sideEffects?: string[];
   }[];
+  /** the previous appointment's plan points, with what the data shows */
+  prevPlan?: PrevPlanItem[];
   /** latest score per questionnaire in the last 90 days, with the one before */
   scales?: { title: string; score: number; date: string; prev: number | null }[];
   diagnoses: { code: string; name: string; primary: boolean }[];
   flags: { key: string; kind: string; label: string }[];
 }
 
+export interface PrevPlanItem {
+  id: string;
+  kind: string;
+  title: string;
+  who: string;
+  due: string | null;
+  /** what the data shows, null when only the doctor can tell */
+  result: string | null;
+  /** null when only the doctor can tell */
+  ok: boolean | null;
+}
+
 export interface VisitSnapshot extends VisitOverview {
   flagAcks: Record<string, FlagAck>;
+  planReview?: Record<string, PlanReview>;
+  asked?: string[];
   frozenAt: string;
 }
 

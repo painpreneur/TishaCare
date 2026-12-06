@@ -46,6 +46,8 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       initialFields={{
         complaints: enc.complaints ?? "",
         observations: enc.observations ?? "",
+        somatic: enc.somatic ?? "",
+        resources: enc.resources ?? "",
         anamnesisUpdate: enc.anamnesisUpdate ?? "",
         assessment: enc.assessment ?? "",
         plan: enc.plan ?? "",

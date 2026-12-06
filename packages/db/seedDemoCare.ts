@@ -174,7 +174,7 @@ export async function seedCareScenarios(
     },
   });
   await prisma.careLink.create({
-    data: { patientId: olga.id, doctorId, status: "active", requestedBy: "patient", activatedAt: new Date() },
+    data: { patientId: olga.id, doctorId, status: "active", requestedBy: "patient", activatedAt: addDays(today(), -22), createdAt: addDays(today(), -22) },
   });
   for (let back = 21; back >= 0; back--) {
     if (back === 3 || back === 11) continue;

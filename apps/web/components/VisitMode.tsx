@@ -11,6 +11,7 @@ import {
   VISIT_FIELD_LABEL,
   VISIT_FIELDS,
   composeFields,
+  visitAnsweredFlags,
   statusChipsText,
   isSectionReady,
   fmtMood,
@@ -29,6 +30,8 @@ import { decisionProblem, newMedProblem, therapyText } from "@/lib/visitTherapy"
 import VisitTherapy, { therapyMeds } from "@/components/VisitTherapy";
 import VisitPlan from "@/components/VisitPlan";
 import type { PlanReview } from "@/lib/visitPlan";
+import VisitScales from "@/components/VisitScales";
+import { scaleProtocolLines, type ScaleBase, type ScaleWorkspace } from "@/lib/visitScales";
 
 interface PrevVisit {
   id: string;
@@ -49,6 +52,8 @@ interface Props {
   initialFields: VisitFields;
   initialWorkspace: VisitWorkspace;
   overview: VisitOverview;
+  /** last scale results before this visit */
+  scaleBase: ScaleBase;
   prevVisit: PrevVisit | null;
 }
 
@@ -60,7 +65,7 @@ const todayIso = () => {
 };
 
 export default function VisitMode(props: Props) {
-  const { patientId, encounterId, startedAt, overview, prevVisit, today } = props;
+  const { patientId, encounterId, startedAt, overview, prevVisit, today, scaleBase } = props;
   const router = useRouter();
   const [fields, setFields] = useState<VisitFields>(props.initialFields);
   const [ws, setWs] = useState<VisitWorkspace>(props.initialWorkspace);
@@ -119,6 +124,12 @@ export default function VisitMode(props: Props) {
     return () => window.removeEventListener("beforeunload", warn);
   }, [save]);
 
+  // a PHQ-9 taken at the visit answers its own item-9 flag
+  useEffect(() => {
+    const add = visitAnsweredFlags(overview.flags, ws);
+    if (Object.keys(add).length) setWs((w) => ({ ...w, flagAcks: { ...w.flagAcks, ...add } }));
+  }, [overview.flags, ws]);
+
   useEffect(() => {
     const t = setInterval(() => setNow(new Date().toISOString()), 30000);
     return () => clearInterval(t);
@@ -162,6 +173,10 @@ export default function VisitMode(props: Props) {
         return { ...n, to };
       }),
     }));
+  const setScales = useCallback(
+    (f: (s: ScaleWorkspace) => ScaleWorkspace) => setWs((w) => ({ ...w, scales: f(w.scales) })),
+    [],
+  );
   const removeNote = (noteId: string) => setWs((w) => ({ ...w, notes: w.notes.filter((n) => n.id !== noteId) }));
 
   async function finish() {
@@ -197,6 +212,7 @@ export default function VisitMode(props: Props) {
     tMeds
       .map((m) => ws.therapy.decisions[m.id] && decisionProblem(m, ws.therapy.decisions[m.id], todayDate) && m.name)
       .find(Boolean) || ws.therapy.newMeds.map((n) => newMedProblem(n) && (n.name || "новое назначение")).find(Boolean);
+  const scaleLines = scaleProtocolLines(ws.scales, scaleBase);
   const unfiled = ws.notes.filter((n) => n.to.length === 0).length;
   const notReady = VISIT_SECTIONS.filter((s) => !readyOf(s.id)).map((s) => s.label);
   const elapsed = minutesSince(startedAt, now);
@@ -388,6 +404,10 @@ export default function VisitMode(props: Props) {
               </>
             )}
 
+            {section === "scales" && (
+              <VisitScales patientId={patientId} encounterId={encounterId} base={scaleBase} sc={ws.scales} setSc={setScales} />
+            )}
+
             {section === "assessment" && (
               <>
                 {overview.diagnoses.length > 0 && (
@@ -533,6 +553,12 @@ export default function VisitMode(props: Props) {
                   <span className="visit-label">{VISIT_FIELD_LABEL[f]}</span>
                   {protocol[f] ? <p>{protocol[f]}</p> : <p className="visit-muted">Пусто</p>}
                 </div>
+                {f === "resources" && (
+                  <div className="visit-proto-row">
+                    <span className="visit-label">Шкалы</span>
+                    {scaleLines.length ? <p className="visit-pre">{scaleLines.join("\n")}</p> : <p className="visit-muted">Не проводились</p>}
+                  </div>
+                )}
                 {f === "assessment" && (
                   <div className="visit-proto-row">
                     <span className="visit-label">Терапия</span>

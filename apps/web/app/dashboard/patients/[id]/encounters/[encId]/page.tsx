@@ -57,6 +57,7 @@ export default async function EncounterRecordPage({
     { label: VISIT_FIELD_LABEL.somatic, text: enc.somatic },
     { label: VISIT_FIELD_LABEL.anamnesisUpdate, text: enc.anamnesisUpdate },
     { label: VISIT_FIELD_LABEL.resources, text: enc.resources },
+    { label: "Шкалы", text: enc.scales },
     { label: VISIT_FIELD_LABEL.assessment, text: enc.assessment },
     { label: "Терапия", text: enc.therapy },
     { label: VISIT_FIELD_LABEL.plan, text: enc.plan },

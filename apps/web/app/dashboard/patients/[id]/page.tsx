@@ -917,7 +917,7 @@ export default async function PatientPage({
                         <Link href={`/dashboard/patients/${patient.id}/encounters/${e.id}`}>Открыть</Link>
                       </span>
                     </div>
-                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && !e.therapy && !e.somatic && !e.resources && (
+                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && !e.therapy && !e.somatic && !e.resources && !e.scales && (
                       <p className="encounter-field" style={{ color: "#a5641a" }}>Протокол не заполнен</p>
                     )}
                     {ENCOUNTER_FIELDS.map((f) =>
@@ -935,6 +935,11 @@ export default async function PatientPage({
                     {e.somatic && (
                       <p className="encounter-field">
                         <span className="encounter-field-label">Соматика и побочные:</span> {e.somatic}
+                      </p>
+                    )}
+                    {e.scales && (
+                      <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
+                        <span className="encounter-field-label">Шкалы:</span> {e.scales}
                       </p>
                     )}
                   </li>

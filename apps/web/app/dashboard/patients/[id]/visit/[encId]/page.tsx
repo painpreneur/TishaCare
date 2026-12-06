@@ -4,6 +4,7 @@ import { getCurrentDoctor } from "@/lib/session";
 import { patientAccessWhere } from "@/lib/patientAccess";
 import { buildVisitOverview } from "@/lib/visitData";
 import { parseWorkspace } from "@/lib/visit";
+import { loadScaleBase } from "@/lib/visitScalesData";
 import VisitMode from "@/components/VisitMode";
 
 // Visit mode screen for a running (in_progress) encounter. A finished one
@@ -25,13 +26,14 @@ export default async function VisitPage({ params }: { params: { id: string; encI
 
   await syncTitrationDoses(prisma, { patientId: patient.id });
   const startedAt = enc.startedAt ?? enc.date;
-  const [overview, prev] = await Promise.all([
+  const [overview, prev, scaleBase] = await Promise.all([
     buildVisitOverview(patient.id, startedAt),
     prisma.encounter.findFirst({
       where: { patientId: patient.id, status: "done", date: { lt: startedAt } },
       orderBy: { date: "desc" },
       include: { doctor: { select: { name: true } } },
     }),
+    loadScaleBase(patient.id, startedAt),
   ]);
   if (!overview) notFound();
 
@@ -54,6 +56,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       }}
       initialWorkspace={parseWorkspace(enc.workspace)}
       overview={overview}
+      scaleBase={scaleBase}
       prevVisit={
         prev
           ? {

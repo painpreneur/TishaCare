@@ -35,6 +35,8 @@ if (process.env.VERCEL_ENV === "production") {
         stdio: "inherit",
         cwd: "../../packages/db",
         env: { ...process.env, SEED_PROFILE: "prod-demo" },
+        // a hung seed must not hold the deploy: give up after 5 minutes
+        timeout: 5 * 60 * 1000,
       });
     } catch {
       console.warn("vercel-build: demo seed failed, deploying without it");

@@ -704,9 +704,14 @@ async function main() {
   );
 }
 
+// Exit explicitly: the pg.Pool behind the driver adapter is not closed by
+// $disconnect, and an open pool keeps the process (and the Vercel build) alive.
 main()
+  .then(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  })
   .catch((e) => {
     console.error(e);
     process.exit(1);
-  })
-  .finally(() => prisma.$disconnect());
+  });

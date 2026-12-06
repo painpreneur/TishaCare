@@ -64,7 +64,7 @@ export default function PrescribeMedication({ patientId }: { patientId: string }
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
       </div>
-      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
+      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace />
       <div className="field">
         <label>Показание</label>
         <input value={reason} onChange={(e) => setReason(e.target.value)} />

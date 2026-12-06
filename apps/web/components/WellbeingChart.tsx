@@ -20,6 +20,20 @@ import { MEDS_LABEL, type MedsStatus } from "@/lib/checkin";
 
 export type { WellbeingPoint };
 
+/** A depot-coverage stretch, "YYYY-MM-DD" days, `to` exclusive. */
+export interface CoverBand {
+  from: string;
+  to: string;
+  kind: "covered" | "grace" | "gap";
+}
+
+const COVER_COLOR: Record<CoverBand["kind"], string> = {
+  covered: "#22b8b0",
+  grace: "#f2a93b",
+  gap: "#d64545",
+};
+const COVER_Y: [number, number] = [-2.6, -0.8]; // thin band under the sleep bars
+
 const MOOD_LABEL: Record<number, string> = {
   [-2]: "Очень плохо",
   [-1]: "Плохо",
@@ -143,7 +157,16 @@ function WellbeingTooltip({
   );
 }
 
-export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
+export default function WellbeingChart({
+  data,
+  coverage = [],
+  coverageName,
+}: {
+  data: WellbeingPoint[];
+  /** depot injection coverage, drawn as a band under the sleep strip */
+  coverage?: CoverBand[];
+  coverageName?: string;
+}) {
   const [showEnergy, setShowEnergy] = useState(false);
   const [narrow, setNarrow] = useState(false);
 
@@ -171,6 +194,19 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
   const xDomain: [number, number] = [points[0].t, points[points.length - 1].t];
   const hasSleep = rows.some((r) => r.sleep != null);
   const hasMeds = rows.some((r) => r.meds != null);
+
+  // Coverage days -> chart t (days since the first check-in), clipped to the axis.
+  const DAY = 86_400_000;
+  const toT = (key: string) => data[0].t + Math.round((Date.parse(key) - Date.parse(data[0].day)) / DAY);
+  const bands = coverage
+    .map((b) => ({
+      kind: b.kind,
+      x1: Math.max(toT(b.from), xDomain[0]),
+      x2: Math.min(toT(b.to), xDomain[1]),
+    }))
+    .filter((b) => b.x2 > b.x1);
+  const hasCover = bands.length > 0;
+  const coverKinds = new Set(bands.map((b) => b.kind));
 
   const AXIS_W = 62;
   const margin = { top: 6, right: 12, bottom: 0, left: 0 };
@@ -244,8 +280,8 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
         </ComposedChart>
       </ResponsiveContainer>
 
-      {(hasSleep || hasMeds) && (
-        <ResponsiveContainer width="100%" height={52}>
+      {(hasSleep || hasMeds || hasCover) && (
+        <ResponsiveContainer width="100%" height={hasCover ? 62 : 52}>
           <ComposedChart data={rows} margin={{ ...margin, top: 2 }}>
             <XAxis
               type="number"
@@ -258,7 +294,7 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
             />
             <YAxis
               yAxisId="strip"
-              domain={[0, 12]}
+              domain={[hasCover ? COVER_Y[0] : 0, 12]}
               width={AXIS_W}
               tick={false}
               axisLine={false}
@@ -280,6 +316,19 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
                 isAnimationActive={false}
               />
             )}
+            {bands.map((b, i) => (
+              <ReferenceArea
+                key={i}
+                yAxisId="strip"
+                x1={b.x1}
+                x2={b.x2}
+                y1={COVER_Y[0]}
+                y2={COVER_Y[1]}
+                fill={COVER_COLOR[b.kind]}
+                fillOpacity={b.kind === "covered" ? 0.45 : 0.6}
+                stroke="none"
+              />
+            ))}
             {hasMeds && (
               <Scatter yAxisId="strip" dataKey="medsY" shape={<MedsDot />} isAnimationActive={false} />
             )}
@@ -303,6 +352,24 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
             <i className="wb-dot wb-dot--empty" /> пропуск
           </span>
         )}
+        {hasCover && (
+          <span title="От отметки «укол сделан» до плановой даты следующего, затем окно допуска, которое задал врач">
+            <i className="wb-swatch" style={{ background: COVER_COLOR.covered, opacity: 0.6 }} />{" "}
+            {coverageName ? `${coverageName}: ` : ""}под действием укола
+            {coverKinds.has("grace") && (
+              <>
+                {" "}
+                <i className="wb-swatch" style={{ background: COVER_COLOR.grace, opacity: 0.7 }} /> допуск
+              </>
+            )}
+            {coverKinds.has("gap") && (
+              <>
+                {" "}
+                <i className="wb-swatch" style={{ background: COVER_COLOR.gap, opacity: 0.7 }} /> перерыв
+              </>
+            )}
+          </span>
+        )}
         <button
           type="button"
           className={`wb-toggle ${showEnergy ? "on" : ""}`}
@@ -313,7 +380,7 @@ export default function WellbeingChart({ data }: { data: WellbeingPoint[] }) {
       </div>
 
       {weekly && (
-        <p className="hint">Длинный период показан по неделям: линия — среднее, полоса — размах.</p>
+        <p className="hint">Длинный период показан по неделям: линия показывает среднее, полоса размах (от минимума до максимума).</p>
       )}
     </div>
   );

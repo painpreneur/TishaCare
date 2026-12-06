@@ -424,6 +424,8 @@ model Medication {
   nextDoseOn     DateTime? @db.Date
   // The nextDoseOn the evening-before notice already went out for.
   depotNoticeFor DateTime? @db.Date
+  /// depot: days past the planned date that still count as covered (null = 7)
+  depotGraceDays Int?
 
   patient          Patient            @relation(fields: [patientId], references: [id])
   prescriberDoctor Doctor?            @relation(fields: [prescriberDoctorId], references: [id])

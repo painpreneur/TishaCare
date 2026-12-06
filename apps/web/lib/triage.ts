@@ -1,4 +1,5 @@
-import { MDQ_CODE, MDQ_MAX_SCORE, PHQ9_CODE, PHQ9_ITEM9_INDEX } from "@tishacare/db";
+import { MDQ_CODE, MDQ_MAX_SCORE, PHQ9_CODE, PHQ9_ITEM9_INDEX, localToday } from "@tishacare/db";
+import { coverageNow } from "@/lib/depotCoverage";
 import { isPoorlyTolerated } from "@/lib/medication";
 import { skippedDays, skipStreaks, type IntakeLike } from "@/lib/intakes";
 
@@ -12,7 +13,6 @@ const DAY = 24 * 60 * 60 * 1000;
 export const NO_CHECKIN_DAYS = 4; // silence this long is worth surfacing
 export const MOOD_DROP = 0.7; // drop in the −2…+2 weekly average
 export const MEDS_MISSED_MIN = 2; // "not taken" days in the last week
-export const DEPOT_OVERDUE_DAYS = 7; // depot injection this late past nextDoseOn
 
 export interface TriageFlag {
   kind:
@@ -33,10 +33,17 @@ export interface TriageInput {
     name?: string;
     form?: string;
     nextDoseOn?: Date | null;
+    intervalDays?: number | null;
+    /** tolerance window after the planned date; null means the default */
+    depotGraceDays?: number | null;
+    /** depot: local days of marked injections, oldest first */
+    injections?: Date[];
     reports: { tolerability: number | null }[];
   }[];
   /** Per-dose answers from the bot / Mini App (recent ones are enough). */
   intakes?: IntakeLike[];
+  /** patient's IANA timezone, for "today" in depot coverage */
+  timezone?: string;
 }
 
 /** Reads the PHQ-9 item-9 (self-harm / suicidal ideation) answer from a stored
@@ -130,10 +137,19 @@ export function assessPatient(input: TriageInput): TriageResult {
     names
   );
   const medsParts: string[] = streaks.map((s) => `${s.name}: ${doseWord(s.count)} подряд пропущено`);
+  // Depot: flagged once coverage from the last marked injection runs past the
+  // doctor's tolerance window.
+  const today = localToday(input.timezone ?? "Europe/Moscow", new Date(now));
   for (const m of input.medications) {
-    if (m.form !== "depot" || !m.nextDoseOn) continue;
-    const late = Math.floor((now - m.nextDoseOn.getTime()) / DAY);
-    if (late >= DEPOT_OVERDUE_DAYS) medsParts.push(`${m.name ?? "Укол"}: укол просрочен на ${dayWord(late)}`);
+    if (m.form !== "depot") continue;
+    const cov = coverageNow(
+      { intervalDays: m.intervalDays ?? null, nextDoseOn: m.nextDoseOn ?? null, depotGraceDays: m.depotGraceDays },
+      m.injections ?? [],
+      today
+    );
+    if (cov?.kind === "gap") {
+      medsParts.push(`${m.name ?? "Укол"}: покрытие уколом прервано, просрочен на ${dayWord(cov.lateDays)}`);
+    }
   }
   if (missedDays.size >= MEDS_MISSED_MIN) {
     medsParts.push(`Препараты не приняты в ${dayWord(missedDays.size)} за неделю`);

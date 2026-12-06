@@ -31,12 +31,20 @@ import { ENCOUNTER_FIELDS, ENCOUNTER_FIELD_LABEL, ENCOUNTER_TYPE_LABEL } from "@
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels, isPoorlyTolerated } from "@/lib/medication";
 import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
-import WellbeingChart from "@/components/WellbeingChart";
+import WellbeingChart, { type CoverBand } from "@/components/WellbeingChart";
 import { toWellbeingSeries } from "@/lib/wellbeing";
 import { intakeStats } from "@/lib/intakes";
-import { medScheduleLabel, formatDay } from "@tishacare/db";
+import { medScheduleLabel, formatDay, localToday, addDays } from "@tishacare/db";
+import {
+  injectionDays,
+  coveragePeriods,
+  coverageSummary,
+  coverageNow,
+  coverageNowLabel,
+  graceDays,
+} from "@/lib/depotCoverage";
 import { buildPatientInsights } from "@/lib/insights";
-import { assessPatient, DEPOT_OVERDUE_DAYS } from "@/lib/triage";
+import { assessPatient } from "@/lib/triage";
 import { doctorDamLine } from "@/lib/gamification";
 import { medsToNumber } from "@/lib/checkin";
 import { parseEmotions, emotionLabels } from "@/lib/thoughts";
@@ -78,7 +86,7 @@ export default async function PatientPage({
       checkIns: { orderBy: { date: "asc" } },
       sleepEntries: { select: { date: true, hours: true } },
       medicationIntakes: {
-        select: { medicationId: true, scheduledFor: true, status: true },
+        select: { medicationId: true, scheduledFor: true, status: true, respondedAt: true },
         orderBy: { scheduledFor: "asc" },
       },
       doctorNotes: {
@@ -118,6 +126,38 @@ export default async function PatientPage({
   const depotIds = new Set(patient.medications.filter((m) => m.form === "depot").map((m) => m.id));
   const oralIntakes = patient.medicationIntakes.filter((i) => !depotIds.has(i.medicationId));
   const wellbeingSeries = toWellbeingSeries(patient.checkIns, patient.sleepEntries, oralIntakes);
+
+  // Depot coverage per course: marked injections -> covered / grace / gap days.
+  const today = localToday(patient.timezone);
+  const depotCoverage = new Map(
+    patient.medications
+      .filter((m) => m.form === "depot" && m.intervalDays)
+      .map((m) => {
+        const injections = injectionDays(patient.medicationIntakes, m.id, patient.timezone);
+        const until = m.endedAt ? localToday(patient.timezone, m.endedAt) : addDays(today, 1);
+        const periods = coveragePeriods(injections, m.intervalDays!, graceDays(m), until);
+        return [
+          m.id,
+          {
+            injections,
+            periods,
+            summary: coverageSummary(periods, addDays(today, -89), addDays(today, 1)),
+            now: m.status === "active" ? coverageNow(m, injections, today) : null,
+          },
+        ] as const;
+      })
+  );
+  // The chart shows one band: the first active depot course with marks.
+  const chartDepot = patient.medications.find(
+    (m) => m.status === "active" && (depotCoverage.get(m.id)?.periods.length ?? 0) > 0
+  );
+  const chartCoverage: CoverBand[] = chartDepot
+    ? depotCoverage.get(chartDepot.id)!.periods.map((p) => ({
+        from: p.from.toISOString().slice(0, 10),
+        to: p.to.toISOString().slice(0, 10),
+        kind: p.kind,
+      }))
+    : [];
   const insights = buildPatientInsights(patient.checkIns, patient.responses);
   const damLine = doctorDamLine(patient.checkIns, patient.responses);
 
@@ -126,8 +166,11 @@ export default async function PatientPage({
   const triage = assessPatient({
     checkIns: patient.checkIns,
     responses: patient.responses,
-    medications: patient.medications.filter((m) => m.status === "active"),
+    medications: patient.medications
+      .filter((m) => m.status === "active")
+      .map((m) => ({ ...m, injections: depotCoverage.get(m.id)?.injections })),
     intakes: oralIntakes,
+    timezone: patient.timezone,
   });
 
   // Per-course intake numbers for the last 30 days (bot / Mini App answers).
@@ -167,22 +210,34 @@ export default async function PatientPage({
           {m.prescriberDoctor && ` (${m.prescriberDoctor.name})`}
           {m.reason && ` · ${m.reason}`}
         </p>
-        {m.form === "depot" && m.status === "active" && (() => {
-          const lastDone = patient.medicationIntakes
-            .filter((i) => i.medicationId === m.id && i.status === "taken")
-            .at(-1);
-          const late = m.nextDoseOn
-            ? Math.floor((Date.now() - m.nextDoseOn.getTime()) / (24 * 60 * 60 * 1000))
-            : null;
+        {m.form === "depot" && (() => {
+          const cov = depotCoverage.get(m.id);
+          const last = cov?.injections.at(-1);
           return (
-            <p className="encounter-field">
-              <span className="encounter-field-label">Уколы:</span>{" "}
-              {lastDone ? `последний ${lastDone.scheduledFor.toLocaleDateString("ru-RU")}` : "отметок пока нет"}
-              {m.nextDoseOn && ` · следующий ${formatDay(m.nextDoseOn)}`}
-              {late != null && late >= DEPOT_OVERDUE_DAYS && (
-                <span style={{ color: "#d64545" }}> · просрочен на {late} дн.</span>
+            <>
+              <p className="encounter-field">
+                <span className="encounter-field-label">Уколы:</span>{" "}
+                {last ? `последний ${formatDay(last)}` : "отметок пока нет"}
+                {m.status === "active" && m.nextDoseOn && ` · следующий ${formatDay(m.nextDoseOn)}`}
+                {` · допуск ${graceDays(m)} дн.`}
+              </p>
+              {cov?.now && (
+                <p
+                  className="encounter-field"
+                  style={cov.now.kind === "gap" ? { color: "#d64545" } : undefined}
+                  title="Считается от последней отметки «укол сделан»: до плановой даты следующего, затем окно допуска. Перенос даты пациентом покрытие не продлевает."
+                >
+                  <span className="encounter-field-label">Покрытие:</span> {coverageNowLabel(cov.now)}
+                </p>
               )}
-            </p>
+              {cov?.summary && (
+                <p className="encounter-field">
+                  <span className="encounter-field-label">За {cov.summary.totalDays} дн. с отметками:</span>{" "}
+                  под действием укола {cov.summary.pct}% дней
+                  {cov.summary.gapDays > 0 ? `, перерыв ${cov.summary.gapDays} дн.` : ", перерывов нет"}
+                </p>
+              )}
+            </>
           );
         })()}
         {m.form !== "depot" && (() => {
@@ -218,6 +273,7 @@ export default async function PatientPage({
               frequency: m.frequency,
               intervalDays: m.intervalDays,
               nextDoseOn: m.nextDoseOn ? m.nextDoseOn.toISOString().slice(0, 10) : null,
+              depotGraceDays: m.depotGraceDays,
             }}
           />
         )}
@@ -490,7 +546,11 @@ export default async function PatientPage({
             </div>
 
             <div style={{ marginTop: 14 }}>
-              <WellbeingChart data={wellbeingSeries} />
+              <WellbeingChart
+                data={wellbeingSeries}
+                coverage={chartCoverage}
+                coverageName={chartDepot?.name}
+              />
             </div>
 
             {medsCorrelations.length > 0 && (

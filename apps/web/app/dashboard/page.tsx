@@ -3,6 +3,7 @@ import { prisma } from "@tishacare/db";
 import { getCurrentDoctor } from "@/lib/session";
 import { DOCTOR_VISIBLE_STATUSES } from "@/lib/careLink";
 import { clinicLicenseInactive } from "@/lib/license";
+import { injectionDays } from "@/lib/depotCoverage";
 import { assessPatient, type TriageFlag } from "@/lib/triage";
 import { isClinicAdmin } from "@/lib/doctorRole";
 import { ENCOUNTER_TYPE_LABEL, type EncounterType } from "@/lib/encounter";
@@ -64,7 +65,16 @@ export default async function DashboardPage() {
             },
             medications: {
               where: { status: "active" },
-              include: { reports: { orderBy: { date: "desc" }, take: 5 } },
+              include: {
+                reports: { orderBy: { date: "desc" }, take: 5 },
+                // depot coverage runs from the last marked injection
+                intakes: {
+                  where: { status: "taken" },
+                  orderBy: { scheduledFor: "desc" },
+                  take: 3,
+                  select: { medicationId: true, status: true, scheduledFor: true, respondedAt: true },
+                },
+              },
             },
             // Last two weeks of per-dose answers: enough for the week's skips
             // and a skip streak.
@@ -103,8 +113,13 @@ export default async function DashboardPage() {
     ...assessPatient({
       checkIns: link.patient.checkIns,
       responses: link.patient.responses,
-      medications: link.patient.medications,
+      medications: link.patient.medications.map((m) => ({
+        ...m,
+        injections:
+          m.form === "depot" ? injectionDays(m.intakes, m.id, link.patient.timezone) : undefined,
+      })),
       intakes: link.patient.medicationIntakes,
+      timezone: link.patient.timezone,
     }),
   }));
 

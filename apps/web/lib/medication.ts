@@ -57,8 +57,18 @@ export function parseMedSchedule(body: {
   frequency?: unknown;
   intervalDays?: unknown;
   nextDoseOn?: unknown;
+  graceDays?: unknown;
 }):
-  | { ok: true; data: { form: string; frequency: number; intervalDays: number | null; nextDoseOn: Date | null } }
+  | {
+      ok: true;
+      data: {
+        form: string;
+        frequency: number;
+        intervalDays: number | null;
+        nextDoseOn: Date | null;
+        depotGraceDays: number | null;
+      };
+    }
   | { ok: false; error: string } {
   if (body.form === "depot") {
     const interval = Number(body.intervalDays);
@@ -67,11 +77,24 @@ export function parseMedSchedule(body: {
       return { ok: false, error: "Интервал между уколами: от 7 до 120 дней" };
     }
     if (!next) return { ok: false, error: "Укажите дату следующего укола" };
-    return { ok: true, data: { form: "depot", frequency: 1, intervalDays: interval, nextDoseOn: next } };
+    let grace: number | null = null;
+    if (body.graceDays != null && body.graceDays !== "") {
+      grace = Number(body.graceDays);
+      if (!Number.isInteger(grace) || grace < 0 || grace > 60) {
+        return { ok: false, error: "Допуск после плановой даты: от 0 до 60 дней" };
+      }
+    }
+    return {
+      ok: true,
+      data: { form: "depot", frequency: 1, intervalDays: interval, nextDoseOn: next, depotGraceDays: grace },
+    };
   }
   const f = body.frequency;
   if (typeof f !== "number" || !Number.isInteger(f) || f <= 0) {
     return { ok: false, error: "Заполните название, дозировку и частоту" };
   }
-  return { ok: true, data: { form: "oral", frequency: f, intervalDays: null, nextDoseOn: null } };
+  return {
+    ok: true,
+    data: { form: "oral", frequency: f, intervalDays: null, nextDoseOn: null, depotGraceDays: null },
+  };
 }

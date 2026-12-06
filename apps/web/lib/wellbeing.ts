@@ -26,6 +26,8 @@ export interface WellbeingPoint {
   t: number;
   /** "DD.MM" label for the axis tick. */
   date: string;
+  /** "YYYY-MM-DD" of the day (first day of the bucket for weekly points). */
+  day: string;
   /** Mean mood for the bucket, raw −2…+2. */
   moodRaw: number;
   moodPct: number;
@@ -118,6 +120,7 @@ export function toWellbeingSeries(
 
       return {
         t: dayT,
+        day: dayKey,
         date: dayStart.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" }),
         moodRaw: Math.round(moodMean * 10) / 10,
         moodPct: moodPct(moodMean),
@@ -175,6 +178,7 @@ export function aggregateWeekly(points: WellbeingPoint[]): WellbeingPoint[] {
 
       return {
         t: weekStartT,
+        day: ps[0].day,
         date: label,
         moodRaw: Math.round(moodMean * 10) / 10,
         moodPct: moodPct(moodMean),

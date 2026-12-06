@@ -18,6 +18,7 @@ export interface EditableMed {
   intervalDays: number | null;
   /** "YYYY-MM-DD" */
   nextDoseOn: string | null;
+  depotGraceDays: number | null;
 }
 
 // Course actions on the patient card: edit or stop an active one (stopping
@@ -147,6 +148,7 @@ function EditCourse({
     frequency: String(med.frequency),
     intervalDays: med.intervalDays ?? 28,
     nextDoseOn: med.nextDoseOn ?? "",
+    graceDays: med.depotGraceDays != null ? String(med.depotGraceDays) : "7",
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -183,7 +185,7 @@ function EditCourse({
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
       </div>
-      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
+      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace />
       <div className="field">
         <label>Показание</label>
         <input value={reason} onChange={(e) => setReason(e.target.value)} />

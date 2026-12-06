@@ -5,6 +5,7 @@ import { PHQ9_DEF, YMRS_DEF, PHQ9_ITEM9_INDEX, scoreSum } from "./questionnaires
 import { BALANCE_WHEEL_CODE, BALANCE_WHEEL_TITLE, interpretBalanceWheel } from "./lifeBalance";
 import { generateInviteCode, generateConnectCode } from "./invite";
 import { seedCareScenarios } from "./seedDemoCare";
+import { seedConfig, wipeProdDemo } from "./seedProfile";
 import {
   COGNITIVE_TEST_CODE,
   COGNITIVE_TEST_TITLE,
@@ -132,18 +133,25 @@ const demoCognitiveSubmission: CognitiveTestSubmission = {
 };
 
 async function main() {
+  const cfg = seedConfig();
+  if (cfg.profile === "prod-demo") {
+    const removed = await wipeProdDemo(prisma, cfg);
+    console.log(`prod-demo: removed the previous demo (${removed} patients)`);
+  }
+  const passwordHash = await bcrypt.hash(cfg.password, 10);
+
   const clinic = await prisma.clinic.create({
-    data: { name: "Клиника «Ремиссия»" },
+    data: { name: cfg.clinicName },
   });
 
   const doctor = await prisma.doctor.create({
     data: {
       clinicId: clinic.id,
       role: "admin",
-      email: "doctor@demo.local",
-      passwordHash: await bcrypt.hash("demo1234", 10),
+      email: cfg.emails.admin,
+      passwordHash,
       name: "Анна Смирнова",
-      connectCode: "DEMO01",
+      connectCode: cfg.adminConnectCode ?? generateConnectCode(),
     },
   });
 
@@ -153,8 +161,8 @@ async function main() {
     data: {
       clinicId: clinic.id,
       role: "member",
-      email: "member@demo.local",
-      passwordHash: await bcrypt.hash("demo1234", 10),
+      email: cfg.emails.member,
+      passwordHash,
       name: "Ольга Лебедева",
       connectCode: generateConnectCode(),
     },
@@ -166,8 +174,8 @@ async function main() {
     data: {
       clinicId: clinic.id,
       role: "member",
-      email: "inactive@demo.local",
-      passwordHash: await bcrypt.hash("demo1234", 10),
+      email: cfg.emails.inactive,
+      passwordHash,
       name: "Сергей Морозов",
       connectCode: generateConnectCode(),
       deactivatedAt: new Date(),
@@ -178,61 +186,73 @@ async function main() {
   await prisma.doctor.create({
     data: {
       practiceType: "solo",
-      email: "solo@demo.local",
-      passwordHash: await bcrypt.hash("demo1234", 10),
+      email: cfg.emails.solo,
+      passwordHash,
       name: "Дмитрий Волков",
       connectCode: generateConnectCode(),
     },
   });
 
-  const beck = await prisma.questionnaire.create({
-    data: {
+  const beck = await prisma.questionnaire.upsert({
+    where: { code: BECK_CODE },
+    update: {},
+    create: {
       code: BECK_CODE,
       title: "Опросник депрессии Бека",
       description: "Скрининг выраженности депрессивной симптоматики (21 вопрос)",
     },
   });
 
-  const mdq = await prisma.questionnaire.create({
-    data: {
+  const mdq = await prisma.questionnaire.upsert({
+    where: { code: MDQ_CODE },
+    update: {},
+    create: {
       code: MDQ_CODE,
       title: "MDQ (Mood Disorder Questionnaire)",
       description: "Скрининг расстройств биполярного спектра",
     },
   });
 
-  const cognitive = await prisma.questionnaire.create({
-    data: {
+  const cognitive = await prisma.questionnaire.upsert({
+    where: { code: COGNITIVE_TEST_CODE },
+    update: {},
+    create: {
       code: COGNITIVE_TEST_CODE,
       title: COGNITIVE_TEST_TITLE,
       description: "Патопсихологический скрининг: память, внимание, мышление, речь и др.",
     },
   });
 
-  const balanceWheel = await prisma.questionnaire.create({
-    data: {
+  const balanceWheel = await prisma.questionnaire.upsert({
+    where: { code: BALANCE_WHEEL_CODE },
+    update: {},
+    create: {
       code: BALANCE_WHEEL_CODE,
       title: BALANCE_WHEEL_TITLE,
       description: "Самоанализ удовлетворённости по восьми сферам жизни",
     },
   });
 
-  const phq9 = await prisma.questionnaire.create({
-    data: { code: PHQ9_DEF.code, title: PHQ9_DEF.title, description: PHQ9_DEF.description },
+  const phq9 = await prisma.questionnaire.upsert({
+    where: { code: PHQ9_DEF.code },
+    update: {},
+    create: { code: PHQ9_DEF.code, title: PHQ9_DEF.title, description: PHQ9_DEF.description },
   });
 
-  const ymrs = await prisma.questionnaire.create({
-    data: { code: YMRS_DEF.code, title: YMRS_DEF.title, description: YMRS_DEF.description },
+  const ymrs = await prisma.questionnaire.upsert({
+    where: { code: YMRS_DEF.code },
+    update: {},
+    create: { code: YMRS_DEF.code, title: YMRS_DEF.title, description: YMRS_DEF.description },
   });
 
-  const demoPatientPasswordHash = await bcrypt.hash("demo1234", 10);
+  const demoPatientPasswordHash = passwordHash;
   const patientSeeds = [
     {
       name: "Иван Петров",
       birthDate: new Date(Date.UTC(1988, 2, 14)),
       // Both auth methods on one row: Telegram (dev-bypass fixture id) and an
       // email/password for the web portal (/app).
-      email: "patient@demo.local",
+      email: cfg.emails.patient,
       passwordHash: demoPatientPasswordHash,
     },
     { name: "Мария Кузнецова", birthDate: new Date(Date.UTC(1995, 10, 2)), email: undefined, passwordHash: undefined },
@@ -251,7 +271,7 @@ async function main() {
           // Первому демо-пациенту присваиваем фиксированный telegramId, чтобы
           // Mini App можно было тестировать в браузере через dev-bypass
           // (см. apps/web/lib/telegramAuth.ts), без реальной сессии Telegram.
-          telegramId: i === 0 ? DEV_FIXTURE_TELEGRAM_ID : undefined,
+          telegramId: i === 0 && cfg.telegramFixtureId ? cfg.telegramFixtureId : undefined,
           // Connected demo patients have already been through onboarding — set
           // consent so write endpoints (resolveConsentedPatient) work in dev.
           // Keep in sync with apps/web/lib/consent.ts CONSENT_VERSION.
@@ -651,16 +671,20 @@ async function main() {
   const unclaimedPatient = await prisma.patient.create({
     data: {
       name: "Пётр Сидоров",
+      clinicId: clinic.id,
       inviteCode: generateInviteCode(),
     },
   });
 
   console.log("Seed complete.");
-  console.log(`Doctor login (clinic admin):  doctor@demo.local / demo1234`);
-  console.log(`Doctor login (clinic member): member@demo.local / demo1234`);
-  console.log(`Doctor login (solo):          solo@demo.local / demo1234`);
-  console.log(`Patient web login:     patient@demo.local / demo1234`);
-  console.log(`Mini App in a browser: /miniapp?devTelegramId=${DEV_FIXTURE_TELEGRAM_ID} (Иван Петров)`);
+  const pw = cfg.profile === "local" ? cfg.password : "<DEMO_PASSWORD>";
+  console.log(`Doctor login (clinic admin):  ${cfg.emails.admin} / ${pw}`);
+  console.log(`Doctor login (clinic member): ${cfg.emails.member} / ${pw}`);
+  console.log(`Doctor login (solo):          ${cfg.emails.solo} / ${pw}`);
+  console.log(`Patient web login (/app):     ${cfg.emails.patient} / ${pw}`);
+  if (cfg.telegramFixtureId) {
+    console.log(`Mini App in a browser: /miniapp?devTelegramId=${cfg.telegramFixtureId} (Иван Петров)`);
+  }
   console.log(
     `Connected patients: ${[...patients, olga].map((p) => p.name).join(", ")}`
   );

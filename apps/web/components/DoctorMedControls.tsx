@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import DrugFields from "@/components/DrugFields";
+import TitrationFields, { stepsBody, stepsError, type StepDraft } from "@/components/TitrationFields";
+import type { TitrationStep } from "@tishacare/db/client";
 import DoseScheduleFields, {
   scheduleBody,
   scheduleError,
@@ -19,6 +21,7 @@ export interface EditableMed {
   /** "YYYY-MM-DD" */
   nextDoseOn: string | null;
   depotGraceDays: number | null;
+  titrationSteps: TitrationStep[] | null;
 }
 
 // Course actions on the patient card: edit or stop an active one (stopping
@@ -150,15 +153,19 @@ function EditCourse({
     nextDoseOn: med.nextDoseOn ?? "",
     graceDays: med.depotGraceDays != null ? String(med.depotGraceDays) : "7",
   });
+  const [steps, setSteps] = useState<StepDraft[] | null>(
+    med.titrationSteps?.map((s) => ({ ...s, frequency: String(s.frequency) })) ?? null
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function save() {
-    if (!name.trim() || !dosage.trim()) {
+    const titrating = schedule.form === "oral" && steps != null;
+    if (!name.trim() || (!titrating && !dosage.trim())) {
       setError("Заполните название и дозировку");
       return;
     }
-    const schedErr = scheduleError(schedule);
+    const schedErr = titrating ? stepsError(steps) : scheduleError(schedule);
     if (schedErr) {
       setError(schedErr);
       return;
@@ -168,7 +175,14 @@ function EditCourse({
     const res = await fetch(`/api/patients/${patientId}/medications/${medId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "edit", name, dosage, reason, ...scheduleBody(schedule) }),
+      body: JSON.stringify({
+        action: "edit",
+        name,
+        dosage,
+        reason,
+        ...scheduleBody(schedule),
+        ...(titrating ? stepsBody(steps) : {}),
+      }),
     });
     setSaving(false);
     if (!res.ok) {
@@ -185,7 +199,8 @@ function EditCourse({
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
         <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
       </div>
-      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace />
+      <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} showGrace hideFrequency={steps != null} />
+      {schedule.form === "oral" && <TitrationFields drugName={name} value={steps} onChange={setSteps} />}
       <div className="field">
         <label>Показание</label>
         <input value={reason} onChange={(e) => setReason(e.target.value)} />

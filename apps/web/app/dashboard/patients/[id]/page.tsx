@@ -34,7 +34,16 @@ import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
 import WellbeingChart, { type CoverBand } from "@/components/WellbeingChart";
 import { toWellbeingSeries } from "@/lib/wellbeing";
 import { intakeStats } from "@/lib/intakes";
-import { medScheduleLabel, formatDay, localToday, addDays } from "@tishacare/db";
+import {
+  medScheduleLabel,
+  formatDay,
+  localToday,
+  addDays,
+  syncTitrationDoses,
+  readSteps,
+  titrationLabel,
+  parseDay,
+} from "@tishacare/db";
 import {
   injectionDays,
   coveragePeriods,
@@ -74,6 +83,9 @@ export default async function PatientPage({
   if (!doctor) return null;
 
   const licenseInactive = clinicLicenseInactive(doctor);
+
+  // Titrated courses show the dose of today's step even if no cron ran yet.
+  await syncTitrationDoses(prisma, { patientId: params.id });
 
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
@@ -147,6 +159,15 @@ export default async function PatientPage({
         ] as const;
       })
   );
+  // Dose-step changes of titrated courses, as marks on the chart.
+  const doseMarkers = patient.medications
+    .filter((m) => m.status === "active")
+    .flatMap((m) =>
+      (readSteps(m.titrationSteps) ?? [])
+        .slice(1)
+        .filter((s) => (parseDay(s.from)?.getTime() ?? Infinity) <= today.getTime())
+        .map((s) => ({ day: s.from, label: s.dosage, title: `${m.name}: ${s.dosage} с ${formatDay(parseDay(s.from)!)}` }))
+    );
   // The chart shows one band: the first active depot course with marks.
   const chartDepot = patient.medications.find(
     (m) => m.status === "active" && (depotCoverage.get(m.id)?.periods.length ?? 0) > 0
@@ -210,6 +231,14 @@ export default async function PatientPage({
           {m.prescriberDoctor && ` (${m.prescriberDoctor.name})`}
           {m.reason && ` · ${m.reason}`}
         </p>
+        {m.status === "active" && (() => {
+          const steps = readSteps(m.titrationSteps);
+          return steps ? (
+            <p className="encounter-field">
+              <span className="encounter-field-label">Титрация:</span> {titrationLabel(steps, today)}
+            </p>
+          ) : null;
+        })()}
         {m.form === "depot" && (() => {
           const cov = depotCoverage.get(m.id);
           const last = cov?.injections.at(-1);
@@ -274,6 +303,7 @@ export default async function PatientPage({
               intervalDays: m.intervalDays,
               nextDoseOn: m.nextDoseOn ? m.nextDoseOn.toISOString().slice(0, 10) : null,
               depotGraceDays: m.depotGraceDays,
+              titrationSteps: readSteps(m.titrationSteps),
             }}
           />
         )}
@@ -550,6 +580,7 @@ export default async function PatientPage({
                 data={wellbeingSeries}
                 coverage={chartCoverage}
                 coverageName={chartDepot?.name}
+                markers={doseMarkers}
               />
             </div>
 

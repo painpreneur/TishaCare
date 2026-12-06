@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, effectiveTimes } from "@tishacare/db";
+import { prisma, effectiveTimes, syncTitrationDoses } from "@tishacare/db";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
 import { patientHasManagingDoctor } from "@/lib/careLink";
 import { parseMedSchedule } from "@/lib/medication";
@@ -11,6 +11,8 @@ export async function GET(req: NextRequest) {
   if (!auth) {
     return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
   }
+  // A titrated course shows the dose of today's step.
+  await syncTitrationDoses(prisma, { patientId: auth.patientId });
 
   const [medications, managedByDoctor] = await Promise.all([
     prisma.medication.findMany({

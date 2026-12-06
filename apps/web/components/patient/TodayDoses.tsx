@@ -23,11 +23,16 @@ export default function TodayDoses() {
   const [busy, setBusy] = useState<string | null>(null);
   // depot injections marked done this visit: "DD.MM" of the next one
   const [nextDepot, setNextDepot] = useState<Record<string, string | null>>({});
+  const [rashWatch, setRashWatch] = useState<{ medicationId: string; name: string }[]>([]);
+  const [rashSent, setRashSent] = useState<"idle" | "busy" | "done">("idle");
 
   useEffect(() => {
     fetch("/api/miniapp/intakes", { headers: miniAppAuthHeaders() })
       .then((r) => (r.ok ? r.json() : { doses: [] }))
-      .then((d) => setDoses(d.doses ?? []))
+      .then((d) => {
+        setDoses(d.doses ?? []);
+        setRashWatch(d.rashWatch ?? []);
+      })
       .catch(() => setDoses([]));
   }, []);
 
@@ -52,6 +57,23 @@ export default function TodayDoses() {
       setNextDepot((m) => ({ ...m, [k]: data.next ?? null }));
     }
     setBusy(null);
+  }
+
+  async function reportRash() {
+    if (!window.confirm("Отметить, что появилась сыпь? Врач увидит это у себя.")) return;
+    setRashSent("busy");
+    const results = await Promise.all(
+      rashWatch.map((m) =>
+        fetch(`/api/miniapp/medications/${m.medicationId}/reports`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
+          body: JSON.stringify({ sideEffectTags: ["rash"], note: "Отмечено на главной во время титрации" }),
+        })
+          .then((r) => r.ok)
+          .catch(() => false)
+      )
+    );
+    setRashSent(results.some(Boolean) ? "done" : "idle");
   }
 
   const now = Date.now();
@@ -151,6 +173,23 @@ export default function TodayDoses() {
         </>
       )}
       <ul className="today-dose-list">{today.map(row)}</ul>
+      {rashWatch.length > 0 &&
+        (rashSent === "done" ? (
+          <p className="today-dose-rash-note">
+            Записали, врач увидит. Сыпь при повышении дозы важно показать врачу: свяжитесь с ним сегодня. Если сыпь
+            быстро распространяется, поднялась температура или появились язвочки во рту или на губах, обратитесь за
+            неотложной помощью (103).
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="link-btn danger today-dose-rash"
+            disabled={rashSent === "busy"}
+            onClick={reportRash}
+          >
+            ⚠️ Появилась сыпь
+          </button>
+        ))}
     </div>
   );
 }

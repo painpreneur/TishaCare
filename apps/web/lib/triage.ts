@@ -1,5 +1,6 @@
 import { MDQ_CODE, MDQ_MAX_SCORE, PHQ9_CODE, PHQ9_ITEM9_INDEX, localToday } from "@tishacare/db";
 import { coverageNow } from "@/lib/depotCoverage";
+import { readSteps } from "@tishacare/db";
 import { isPoorlyTolerated } from "@/lib/medication";
 import { skippedDays, skipStreaks, type IntakeLike } from "@/lib/intakes";
 
@@ -14,6 +15,31 @@ export const NO_CHECKIN_DAYS = 4; // silence this long is worth surfacing
 export const MOOD_DROP = 0.7; // drop in the −2…+2 weekly average
 export const MEDS_MISSED_MIN = 2; // "not taken" days in the last week
 
+export const TITRATION_GAP_DAYS = 5; // days off a titrated drug worth a re-titration check
+export const RASH_DAYS = 14; // a rash report stays on the attention list this long
+
+/**
+ * Latest run of days where doses were skipped and none taken; days with no
+ * answer at all are stepped over (missing data, not a miss).
+ */
+function skippedDayRun(intakes: IntakeLike[]): number {
+  const byDay = new Map<string, { taken: number; skipped: number }>();
+  for (const i of intakes) {
+    const k = new Date(i.scheduledFor).toISOString().slice(0, 10);
+    const d = byDay.get(k) ?? { taken: 0, skipped: 0 };
+    if (i.status === "taken") d.taken++;
+    if (i.status === "skipped") d.skipped++;
+    byDay.set(k, d);
+  }
+  let run = 0;
+  for (const k of [...byDay.keys()].sort().reverse()) {
+    const d = byDay.get(k)!;
+    if (d.taken > 0) break;
+    if (d.skipped > 0) run++;
+  }
+  return run;
+}
+
 export interface TriageFlag {
   kind:
     | "silent"
@@ -21,7 +47,8 @@ export interface TriageFlag {
     | "meds_missed"
     | "poor_tolerability"
     | "mdq_positive"
-    | "phq9_self_harm";
+    | "phq9_self_harm"
+    | "rash";
   label: string;
 }
 
@@ -38,7 +65,9 @@ export interface TriageInput {
     depotGraceDays?: number | null;
     /** depot: local days of marked injections, oldest first */
     injections?: Date[];
-    reports: { tolerability: number | null }[];
+    /** dose titration plan (JSON), when the course has one */
+    titrationSteps?: unknown;
+    reports: { tolerability: number | null; date?: Date; sideEffectTags?: string | null }[];
   }[];
   /** Per-dose answers from the bot / Mini App (recent ones are enough). */
   intakes?: IntakeLike[];
@@ -151,6 +180,16 @@ export function assessPatient(input: TriageInput): TriageResult {
       medsParts.push(`${m.name ?? "Укол"}: покрытие уколом прервано, просрочен на ${dayWord(cov.lateDays)}`);
     }
   }
+  // Titrated courses: a run of days with doses skipped and none taken. After
+  // such a break a titrated drug (lamotrigine above all) may have to be
+  // restarted from the first step; the doctor decides.
+  for (const m of input.medications) {
+    if (!m.id || !readSteps(m.titrationSteps)) continue;
+    const gap = skippedDayRun((input.intakes ?? []).filter((i) => i.medicationId === m.id));
+    if (gap >= TITRATION_GAP_DAYS) {
+      medsParts.push(`${m.name ?? "Препарат"}: перерыв ${dayWord(gap)} при титрации, проверьте, нужно ли начинать с первого шага`);
+    }
+  }
   if (missedDays.size >= MEDS_MISSED_MIN) {
     medsParts.push(`Препараты не приняты в ${dayWord(missedDays.size)} за неделю`);
   }
@@ -186,6 +225,22 @@ export function assessPatient(input: TriageInput): TriageResult {
         label: "PHQ-9: отмечены мысли о самоповреждении — свяжитесь с пациентом",
       });
     }
+  }
+
+  // 7. Rash reported on an active course in the last two weeks (from the bot
+  // button during titration or the patient's side-effect report).
+  const rash = input.medications
+    .flatMap((m) =>
+      m.reports
+        .filter((r) => r.sideEffectTags?.split(",").includes("rash") && r.date && now - r.date.getTime() < RASH_DAYS * DAY)
+        .map((r) => ({ name: m.name, date: r.date as Date }))
+    )
+    .sort((a, b) => b.date.getTime() - a.date.getTime())[0];
+  if (rash) {
+    flags.unshift({
+      kind: "rash",
+      label: `Отмечена сыпь (${rash.name ?? "препарат"}, ${rash.date.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })}): свяжитесь с пациентом`,
+    });
   }
 
   const signals = [

@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, medScheduleLabel, formatDay } from "@tishacare/db";
+import {
+  prisma,
+  Prisma,
+  medScheduleLabel,
+  formatDay,
+  localToday,
+  currentStepIndex,
+  titrationLabel,
+} from "@tishacare/db";
 import { parseMedSchedule } from "@/lib/medication";
 import { getCurrentDoctor } from "@/lib/session";
 import { canDoctorAccessPatient } from "@/lib/patientAccess";
@@ -18,12 +26,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   }
 
   const body = await req.json();
-  const { name, dosage, reason } = body;
+  const { name, reason } = body;
   const schedule = parseMedSchedule(body);
-  if (!name?.trim() || !dosage?.trim()) {
+  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
+  const steps = schedule.titration;
+  const patient = await prisma.patient.findUnique({ where: { id: params.id }, select: { timezone: true } });
+  const today = localToday(patient?.timezone ?? "Europe/Moscow");
+  // A titrated course takes its dose and count from the step in force today.
+  const step = steps ? steps[currentStepIndex(steps, today)] : null;
+  const dosage: string = step ? step.dosage : typeof body.dosage === "string" ? body.dosage : "";
+  if (!name?.trim() || !dosage.trim()) {
     return NextResponse.json({ error: "Заполните название, дозировку и частоту" }, { status: 400 });
   }
-  if (!schedule.ok) return NextResponse.json({ error: schedule.error }, { status: 400 });
 
   const medication = await prisma.medication.create({
     data: {
@@ -31,6 +45,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       name: String(name).trim(),
       dosage: String(dosage).trim(),
       ...schedule.data,
+      ...(step ? { frequency: step.frequency } : {}),
+      titrationSteps: steps ? (steps as unknown as Prisma.InputJsonArray) : Prisma.DbNull,
       reason: typeof reason === "string" ? reason.trim() || null : null,
       status: "active",
       prescriberType: "doctor",
@@ -42,6 +58,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     params.id,
     `${doctor.name} назначил(а) препарат: ${medication.name}, ${medication.dosage}, ${medScheduleLabel(medication)}.` +
       (medication.nextDoseOn ? `\nСледующий укол: ${formatDay(medication.nextDoseOn)}.` : "") +
+      (steps ? `\nДоза повышается по шагам: ${titrationLabel(steps, today)}. Накануне каждого шага напомню.` : "") +
       (medication.reason ? `\nПоказание: ${medication.reason}.` : "") +
       "\nПодробности — в приложении, раздел «Медикаменты».",
   );

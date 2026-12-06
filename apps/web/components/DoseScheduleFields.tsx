@@ -57,12 +57,15 @@ export default function DoseScheduleFields({
   value,
   onChange,
   showGrace = false,
+  hideFrequency = false,
 }: {
   drugName: string;
   value: DoseSchedule;
   onChange: (v: DoseSchedule) => void;
   /** doctor forms: the tolerance window after the planned date */
   showGrace?: boolean;
+  /** titration on: the count a day comes from the steps */
+  hideFrequency?: boolean;
 }) {
   // Skip the first run: an edit form opens with the course's saved schedule,
   // which must not be overwritten by the reference default.
@@ -118,16 +121,18 @@ export default function DoseScheduleFields({
         </div>
       </div>
       {value.form === "oral" ? (
-        <div className="field" style={{ flex: "0 0 100px" }}>
-          <label>Раз в день</label>
-          <input
-            type="number"
-            min={1}
-            value={value.frequency}
-            onChange={(e) => set({ frequency: e.target.value })}
-            placeholder="2"
-          />
-        </div>
+        hideFrequency ? null : (
+          <div className="field" style={{ flex: "0 0 100px" }}>
+            <label>Раз в день</label>
+            <input
+              type="number"
+              min={1}
+              value={value.frequency}
+              onChange={(e) => set({ frequency: e.target.value })}
+              placeholder="2"
+            />
+          </div>
+        )
       ) : (
         <>
           <div className="field" style={{ flex: "0 0 170px" }}>

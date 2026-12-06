@@ -13,6 +13,14 @@ export interface RefDrug {
   dosages: string[];
   /** Long-acting injection: typical days between injections (a default only). */
   depotIntervalDays?: number;
+  /** Typical titration schemes: a starting point the prescriber edits. */
+  titration?: TitrationTemplate[];
+}
+
+export interface TitrationTemplate {
+  label: string;
+  /** day offsets from the start date */
+  steps: { day: number; dosage: string; frequency: number }[];
 }
 
 export interface DrugGroup {
@@ -47,7 +55,21 @@ export const DRUG_GROUPS: DrugGroup[] = [
     drugs: [
       { name: "Лития карбонат", dosages: ["300 мг"] },
       { name: "Вальпроевая кислота", dosages: ["150 мг", "300 мг", "500 мг"] },
-      { name: "Ламотриджин", dosages: ["25 мг", "50 мг", "100 мг"] },
+      {
+        name: "Ламотриджин",
+        dosages: ["25 мг", "50 мг", "100 мг"],
+        titration: [
+          {
+            label: "Монотерапия: 25 → 50 → 100 → 200 мг",
+            steps: [
+              { day: 0, dosage: "25 мг", frequency: 1 },
+              { day: 14, dosage: "50 мг", frequency: 1 },
+              { day: 28, dosage: "100 мг", frequency: 1 },
+              { day: 35, dosage: "200 мг", frequency: 1 },
+            ],
+          },
+        ],
+      },
       { name: "Карбамазепин", dosages: ["200 мг", "400 мг"] },
       { name: "Окскарбазепин", dosages: ["150 мг", "300 мг", "600 мг"] },
     ],

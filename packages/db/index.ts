@@ -134,3 +134,5 @@ export * from "./cognitive";
 export * from "./events";
 export * from "./env";
 export * from "./medSchedule";
+export * from "./titration";
+export * from "./titrationSync";

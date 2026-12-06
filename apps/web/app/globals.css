@@ -2742,3 +2742,64 @@ table.responses td {
 .dx-error {
   color: #c2410c;
 }
+
+/* Dose titration editor (doctor) */
+.titration-fields {
+  margin: 4px 0 10px;
+}
+.titration-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.titration-templates {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin: 6px 0;
+}
+.titration-table {
+  border-collapse: collapse;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.titration-table th {
+  text-align: left;
+  font-weight: 500;
+  color: #6b7684;
+  padding: 2px 8px 2px 0;
+}
+.titration-table td {
+  padding: 2px 8px 2px 0;
+}
+.titration-table input {
+  padding: 5px 8px;
+  border: 1px solid #d7dce3;
+  border-radius: 8px;
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+}
+.titration-table td:nth-child(1) input {
+  width: 150px;
+}
+.titration-table td:nth-child(2) input {
+  width: 120px;
+}
+.titration-table td:nth-child(3) input {
+  width: 70px;
+}
+
+/* Patient home: rash during titration */
+.today-dose-rash {
+  margin-top: 10px;
+}
+.today-dose-rash-note {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #b42318;
+}

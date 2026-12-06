@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { DEPOT_INTERVALS, findRefDrug } from "@tishacare/db/client";
 
 export interface DoseSchedule {
@@ -41,7 +41,14 @@ export default function DoseScheduleFields({
   value: DoseSchedule;
   onChange: (v: DoseSchedule) => void;
 }) {
+  // Skip the first run: an edit form opens with the course's saved schedule,
+  // which must not be overwritten by the reference default.
+  const mounted = useRef(false);
   useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
     const ref = findRefDrug(drugName)?.drug;
     if (ref?.depotIntervalDays) {
       onChange({ ...value, form: "depot", intervalDays: ref.depotIntervalDays });

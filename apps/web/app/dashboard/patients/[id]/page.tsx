@@ -206,7 +206,20 @@ export default async function PatientPage({
           </p>
         )}
         {!licenseInactive && (
-          <DoctorMedControls patientId={patient.id} medId={m.id} status={m.status} />
+          <DoctorMedControls
+            patientId={patient.id}
+            medId={m.id}
+            status={m.status}
+            med={{
+              name: m.name,
+              dosage: m.dosage,
+              reason: m.reason,
+              form: m.form,
+              frequency: m.frequency,
+              intervalDays: m.intervalDays,
+              nextDoseOn: m.nextDoseOn ? m.nextDoseOn.toISOString().slice(0, 10) : null,
+            }}
+          />
         )}
         {poorlyTolerated && (
           <p className="encounter-field" style={{ color: "#d64545" }}>

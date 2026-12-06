@@ -1585,6 +1585,14 @@ table.responses td {
   flex-wrap: wrap;
 }
 
+.med-edit-form {
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid #e3e7ee;
+  border-radius: 10px;
+  background: #fafbfc;
+}
+
 .med-stop-form input {
   flex: 1 1 180px;
   padding: 6px 10px;

@@ -31,7 +31,8 @@ import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import BackLink from "@/components/miniapp/BackLink";
 import ChartGuide from "./ChartGuide";
 
-const RANGES = [7, 30, 90];
+// 0 = all time
+const RANGES = [7, 30, 90, 0];
 
 // Patient-facing view of their own trends. "Настроение" (default) is the
 // check-in chart; the other tabs are the score history of any questionnaire the
@@ -170,7 +171,7 @@ export default function ProgressChart() {
                   className={`miniapp-word-chip ${days === r ? "active" : ""}`}
                   onClick={() => setDays(r)}
                 >
-                  {r} дней
+                  {r === 0 ? "Всё время" : `${r} дней`}
                 </button>
               ))}
             </div>

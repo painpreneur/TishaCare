@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma, Prisma } from "@tishacare/db";
+import { getCurrentDoctor } from "@/lib/session";
+import { licenseGate } from "@/lib/license";
+import { recordPatientProgress } from "@/lib/patientProgress";
+import { loadRunningVisit } from "@/lib/visitAccess";
+import { buildVisitOverview } from "@/lib/visitData";
+import { composeFields, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSnapshot } from "@/lib/visit";
+
+// "Завершить приём": the running visit becomes the done record.
+//   - the protocol fields are composed (typed text + status chips + filed notes),
+//   - every triage flag must be acknowledged,
+//   - the reviewed data is frozen into `snapshot`,
+//   - "what's new" is appended to the patient's anamnesis,
+//   - the next appointment, if chosen, is scheduled as a planned encounter.
+export async function POST(req: NextRequest, { params }: { params: { id: string; encId: string } }) {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
+  const gate = licenseGate(doctor);
+  if (gate) return gate;
+
+  const { enc, error } = await loadRunningVisit(doctor, params.id, params.encId);
+  if (error) return error;
+
+  const body = await req.json().catch(() => ({}));
+  const ws = parseWorkspace(body.workspace);
+  ws.plannedDate = parseWorkspace(enc.workspace).plannedDate ?? null;
+  const fields = composeFields(parseFields(body.fields), ws);
+  if (VISIT_FIELDS.every((f) => !fields[f].trim())) {
+    return NextResponse.json({ error: "Протокол пуст: заполните хотя бы один раздел" }, { status: 400 });
+  }
+
+  const finishedAt = new Date();
+  const overview = await buildVisitOverview(params.id, enc.startedAt ?? enc.date);
+  if (!overview) return NextResponse.json({ error: "Пациент не найден" }, { status: 404 });
+  const missing = overview.flags.filter((f) => !ws.flagAcks[f.key]);
+  if (missing.length) {
+    return NextResponse.json(
+      { error: `Отметьте флаги: ${missing.map((f) => f.label).join("; ")}` },
+      { status: 400 },
+    );
+  }
+  const flagAcks = Object.fromEntries(overview.flags.map((f) => [f.key, ws.flagAcks[f.key]]));
+  const snapshot: VisitSnapshot = { ...overview, flagAcks, frozenAt: finishedAt.toISOString() };
+
+  let nextDate: Date | null = null;
+  if (ws.nextDate) {
+    const d = new Date(ws.nextDate); // same as AddEncounter: the date-only string
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    if (Number.isNaN(d.getTime()) || d < startOfToday) {
+      return NextResponse.json({ error: "Дата следующего приёма должна быть сегодня или позже" }, { status: 400 });
+    }
+    nextDate = d;
+  }
+
+  // Sequential writes (no interactive transaction through the extended client):
+  // side records first, the encounter flip last, so a failure leaves the visit
+  // running and "Завершить" can simply be pressed again.
+  {
+    const tx = prisma;
+    if (fields.anamnesisUpdate.trim()) {
+      const p = await tx.patient.findUnique({ where: { id: params.id }, select: { anamnesis: true } });
+      const stamp = (enc.startedAt ?? enc.date).toLocaleDateString("ru-RU");
+      const entry = `${stamp} (приём): ${fields.anamnesisUpdate.trim()}`;
+      // a retried finish must not append the same entry twice
+      if (!p?.anamnesis?.includes(entry)) await tx.patient.update({
+        where: { id: params.id },
+        data: {
+          anamnesis: p?.anamnesis?.trim() ? `${p.anamnesis.trim()}\n\n${entry}` : entry,
+          anamnesisUpdatedAt: finishedAt,
+          anamnesisUpdatedById: doctor.id,
+        },
+      });
+    }
+
+    if (nextDate) {
+      const sameDay = await tx.encounter.findFirst({
+        where: {
+          patientId: params.id,
+          status: "planned",
+          date: { gte: new Date(nextDate.getTime() - 12 * 3600e3), lt: new Date(nextDate.getTime() + 12 * 3600e3) },
+        },
+        select: { id: true },
+      });
+      if (!sameDay) {
+        await tx.encounter.create({
+          data: { patientId: params.id, doctorId: doctor.id, type: "visit", status: "planned", date: nextDate },
+        });
+      }
+    }
+
+    await tx.encounter.update({
+      where: { id: enc.id },
+      data: {
+        status: "done",
+        finishedAt,
+        complaints: fields.complaints || null,
+        observations: fields.observations || null,
+        anamnesisUpdate: fields.anamnesisUpdate || null,
+        assessment: fields.assessment || null,
+        plan: fields.plan || null,
+        workspace: ws as unknown as Prisma.InputJsonValue,
+        snapshot: snapshot as unknown as Prisma.InputJsonValue,
+      },
+    });
+  }
+
+  await recordPatientProgress(params.id);
+  return NextResponse.json({ ok: true });
+}

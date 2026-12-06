@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ENCOUNTER_TYPE_LABEL, type EncounterType } from "@/lib/encounter";
+import StartVisitButton from "@/components/StartVisitButton";
 
 interface Planned {
   id: string;
@@ -14,9 +15,12 @@ interface Planned {
 export default function PlannedEncounters({
   patientId,
   items,
+  canStart = false,
 }: {
   patientId: string;
   items: Planned[];
+  /** show "Начать приём" (visit mode); off while another visit is running */
+  canStart?: boolean;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
@@ -44,6 +48,7 @@ export default function PlannedEncounters({
             </span>
           </div>
           <div style={{ display: "flex", gap: 12, marginTop: 4 }}>
+            {canStart && <StartVisitButton patientId={patientId} encounterId={e.id} />}
             <button
               type="button"
               className="link-btn"

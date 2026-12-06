@@ -813,6 +813,14 @@ export default async function PatientPage({
               diagnoses={patient.diagnoses}
               readOnly={licenseInactive}
             />
+            {patient.resources && (
+              <div style={{ marginTop: 12 }}>
+                <span className="encounter-field-label">Ресурсы и цели (с приёмов)</span>
+                <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
+                  {patient.resources}
+                </p>
+              </div>
+            )}
             {patient.anamnesisUpdatedAt && (
               <p className="empty" style={{ marginTop: 8 }}>
                 Обновлено {new Date(patient.anamnesisUpdatedAt).toLocaleDateString("ru-RU")}
@@ -909,7 +917,7 @@ export default async function PatientPage({
                         <Link href={`/dashboard/patients/${patient.id}/encounters/${e.id}`}>Открыть</Link>
                       </span>
                     </div>
-                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && !e.therapy && (
+                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && !e.therapy && !e.somatic && !e.resources && (
                       <p className="encounter-field" style={{ color: "#a5641a" }}>Протокол не заполнен</p>
                     )}
                     {ENCOUNTER_FIELDS.map((f) =>
@@ -922,6 +930,11 @@ export default async function PatientPage({
                     {e.therapy && (
                       <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
                         <span className="encounter-field-label">Терапия:</span> {e.therapy}
+                      </p>
+                    )}
+                    {e.somatic && (
+                      <p className="encounter-field">
+                        <span className="encounter-field-label">Соматика и побочные:</span> {e.somatic}
                       </p>
                     )}
                   </li>

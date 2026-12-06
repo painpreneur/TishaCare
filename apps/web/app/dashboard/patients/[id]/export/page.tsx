@@ -228,6 +228,16 @@ export default async function PatientRecordExportPage({ params }: { params: { id
                     </p>
                   ) : null,
                 )}
+                {e.somatic && (
+                  <p className="record-field">
+                    <span className="record-field-label">Соматика и побочные:</span> {e.somatic}
+                  </p>
+                )}
+                {e.resources && (
+                  <p className="record-field">
+                    <span className="record-field-label">Ресурсы и цели:</span> {e.resources}
+                  </p>
+                )}
                 {e.therapy && (
                   <p className="record-field" style={{ whiteSpace: "pre-line" }}>
                     <span className="record-field-label">Терапия:</span> {e.therapy}

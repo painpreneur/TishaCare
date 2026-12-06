@@ -2803,3 +2803,9 @@ table.responses td {
   line-height: 1.4;
   color: #b42318;
 }
+
+.wb-periods {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}

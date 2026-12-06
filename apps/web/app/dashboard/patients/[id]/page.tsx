@@ -578,6 +578,7 @@ export default async function PatientPage({
             <div style={{ marginTop: 14 }}>
               <WellbeingChart
                 data={wellbeingSeries}
+                periodPicker
                 coverage={chartCoverage}
                 coverageName={chartDepot?.name}
                 markers={doseMarkers}

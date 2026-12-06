@@ -33,6 +33,12 @@ const COVER_COLOR: Record<CoverBand["kind"], string> = {
   grace: "#f2a93b",
   gap: "#d64545",
 };
+const PERIODS = [
+  { days: 30, label: "30 дней" },
+  { days: 90, label: "90 дней" },
+  { days: 0, label: "Всё время" },
+];
+
 const COVER_Y: [number, number] = [-2.6, -0.8]; // thin band under the sleep bars
 
 const MOOD_LABEL: Record<number, string> = {
@@ -163,6 +169,7 @@ export default function WellbeingChart({
   coverage = [],
   coverageName,
   markers = [],
+  periodPicker = false,
 }: {
   data: WellbeingPoint[];
   /** depot injection coverage, drawn as a band under the sleep strip */
@@ -170,9 +177,12 @@ export default function WellbeingChart({
   coverageName?: string;
   /** dose changes (titration steps), "YYYY-MM-DD" */
   markers?: { day: string; label: string; title?: string }[];
+  /** doctor view: 30 / 90 days / all time chips over the full history */
+  periodPicker?: boolean;
 }) {
   const [showEnergy, setShowEnergy] = useState(false);
   const [narrow, setNarrow] = useState(false);
+  const [period, setPeriod] = useState(0); // days, 0 = all time
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 480px)");
@@ -184,6 +194,33 @@ export default function WellbeingChart({
 
   if (data.length === 0) {
     return <p className="empty">Пока нет данных чек-инов.</p>;
+  }
+
+  const picker = periodPicker && (
+    <div className="wb-periods">
+      {PERIODS.map((p) => (
+        <button
+          key={p.days}
+          type="button"
+          className={`wb-toggle ${period === p.days ? "on" : ""}`}
+          onClick={() => setPeriod(p.days)}
+        >
+          {p.label}
+        </button>
+      ))}
+    </div>
+  );
+  if (period > 0) {
+    const cutoff = new Date(Date.now() - period * 86_400_000).toISOString().slice(0, 10);
+    data = data.filter((p) => p.day >= cutoff);
+    if (data.length === 0) {
+      return (
+        <div className="wb-chart">
+          {picker}
+          <p className="empty">За этот период чек-инов нет.</p>
+        </div>
+      );
+    }
   }
 
   const weekly = data.length > 45;
@@ -220,6 +257,7 @@ export default function WellbeingChart({
 
   return (
     <div className="wb-chart">
+      {picker}
       <ResponsiveContainer width="100%" height={196}>
         <ComposedChart data={rows} margin={margin}>
           <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={0.6} />

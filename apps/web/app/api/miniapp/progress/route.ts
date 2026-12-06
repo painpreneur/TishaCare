@@ -9,7 +9,8 @@ import { buildWeekRhythm } from "@/lib/weekRhythm";
 import { buildYearCompare } from "@/lib/yearCompare";
 import { buildBaseline } from "@/lib/baseline";
 
-const ALLOWED_DAYS = [7, 30, 90];
+// 0 = all time
+const ALLOWED_DAYS = [7, 30, 90, 0];
 const DEFAULT_DAYS = 30;
 
 export async function GET(req: NextRequest) {
@@ -19,8 +20,8 @@ export async function GET(req: NextRequest) {
   }
 
   const requested = Number(req.nextUrl.searchParams.get("days"));
-  const days = ALLOWED_DAYS.includes(requested) ? requested : DEFAULT_DAYS;
-  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const days = req.nextUrl.searchParams.has("days") && ALLOWED_DAYS.includes(requested) ? requested : DEFAULT_DAYS;
+  const since = days === 0 ? new Date(0) : new Date(Date.now() - days * 24 * 60 * 60 * 1000);
 
   const [checkIns, responses, unlocks, sleepEntries, intakes] = await Promise.all([
     // all check-ins; the wellbeing chart uses the `days` window, "Связи" uses

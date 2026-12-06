@@ -222,7 +222,7 @@ export function assessPatient(input: TriageInput): TriageResult {
     if (item9 != null && item9 >= 1) {
       flags.push({
         kind: "phq9_self_harm",
-        label: "PHQ-9: отмечены мысли о самоповреждении — свяжитесь с пациентом",
+        label: "PHQ-9: отмечены мысли о самоповреждении, свяжитесь с пациентом",
       });
     }
   }

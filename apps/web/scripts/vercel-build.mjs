@@ -24,6 +24,22 @@ if (process.env.VERCEL_ENV === "production") {
   }
   console.log("vercel-build: production — prisma migrate deploy");
   run(`prisma migrate deploy --schema=${SCHEMA}`);
+
+  // Demo clinic for showing the product: recreated on every production
+  // deploy (fresh dates), only when DEMO_PASSWORD is set. Isolated in its own
+  // clinic; a failure here never blocks the deploy.
+  if (process.env.DEMO_PASSWORD) {
+    console.log("vercel-build: production — refreshing the demo clinic");
+    try {
+      execSync("npx tsx seed.ts", {
+        stdio: "inherit",
+        cwd: "../../packages/db",
+        env: { ...process.env, SEED_PROFILE: "prod-demo" },
+      });
+    } catch {
+      console.warn("vercel-build: demo seed failed, deploying without it");
+    }
+  }
 } else {
   console.log(
     `vercel-build: VERCEL_ENV=${process.env.VERCEL_ENV ?? "(unset)"} — skipping migrate deploy`

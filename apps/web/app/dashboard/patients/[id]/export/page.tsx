@@ -45,7 +45,12 @@ export default async function PatientRecordExportPage({ params }: { params: { id
         },
       },
       thoughts: { orderBy: { createdAt: "desc" } },
-      encounters: { include: { doctor: { select: { name: true } } }, orderBy: { date: "asc" } },
+      encounters: {
+        // a visit still running in visit mode is not part of the record yet
+        where: { status: { not: "in_progress" } },
+        include: { doctor: { select: { name: true } } },
+        orderBy: { date: "asc" },
+      },
     },
   });
 

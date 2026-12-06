@@ -14,6 +14,8 @@ export function isEncounterType(v: unknown): v is EncounterType {
 
 // "done" — a contact that happened (append-only record).
 // "planned" — a future appointment, may have empty content until it happens.
+// ("in_progress", a visit running in visit mode, is set only by the /visits
+// routes, never accepted from the generic create form.)
 export const ENCOUNTER_STATUSES = ["done", "planned"] as const;
 export type EncounterStatus = (typeof ENCOUNTER_STATUSES)[number];
 

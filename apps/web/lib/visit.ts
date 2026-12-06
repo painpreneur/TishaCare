@@ -1,0 +1,256 @@
+// Visit mode ("режим приёма"): shared, client-safe definitions. The doctor runs
+// an appointment in sections, jots short notes during the talk, files each note
+// into protocol sections at the end, and finishing turns the in_progress
+// Encounter into a done record with a frozen snapshot of what was reviewed.
+
+export const VISIT_SECTIONS = [
+  { id: "overview", label: "Обзор с прошлого приёма" },
+  { id: "flags", label: "Флаги" },
+  { id: "complaints", label: "Жалобы" },
+  { id: "status", label: "Психический статус" },
+  { id: "anamnesis", label: "Анамнез: что нового" },
+  { id: "assessment", label: "Оценка и терапия" },
+  { id: "plan", label: "План" },
+] as const;
+export type VisitSectionId = (typeof VISIT_SECTIONS)[number]["id"];
+
+/** Text fields the visit writes. All but anamnesisUpdate are Encounter's own. */
+export const VISIT_FIELDS = ["complaints", "observations", "anamnesisUpdate", "assessment", "plan"] as const;
+export type VisitField = (typeof VISIT_FIELDS)[number];
+export type VisitFields = Record<VisitField, string>;
+
+export const VISIT_FIELD_LABEL: Record<VisitField, string> = {
+  complaints: "Жалобы",
+  observations: "Психический статус",
+  anamnesisUpdate: "Анамнез: что нового",
+  assessment: "Оценка",
+  plan: "План",
+};
+
+/** Where an in-talk note can be filed. "draft" keeps it out of the protocol. */
+export const NOTE_TARGETS = [...VISIT_FIELDS, "draft"] as const;
+export type NoteTarget = (typeof NOTE_TARGETS)[number];
+export const NOTE_TARGET_LABEL: Record<NoteTarget, string> = {
+  ...VISIT_FIELD_LABEL,
+  observations: "Статус",
+  anamnesisUpdate: "Анамнез",
+  draft: "Только черновик",
+};
+
+export const STATUS_CHIPS: { id: string; label: string; options: string[]; multi?: boolean }[] = [
+  { id: "consc", label: "Сознание", options: ["ясное", "помрачённое"] },
+  { id: "orient", label: "Ориентировка", options: ["ориентирован полностью", "частично"] },
+  { id: "contact", label: "Контакт", options: ["доступен", "формален", "избирателен"] },
+  {
+    id: "mood",
+    label: "Эмоции",
+    options: ["настроение снижено", "тревожен", "ровное", "приподнятое", "дисфоричен"],
+    multi: true,
+  },
+  { id: "think", label: "Мышление", options: ["без особенностей", "замедлено", "ускорено"] },
+  { id: "percept", label: "Восприятие", options: ["обманов не выявлено", "галлюцинации"] },
+  { id: "suicide", label: "Суицидальные мысли", options: ["отрицает", "пассивные", "активные", "есть план"] },
+  { id: "crit", label: "Критика", options: ["сохранена", "частичная", "отсутствует"] },
+];
+
+export type FlagAck = "noted" | "discussed";
+export const FLAG_ACK_LABEL: Record<FlagAck, string> = {
+  noted: "учтено",
+  discussed: "обсудили с пациентом",
+};
+
+export interface VisitNote {
+  id: string;
+  /** ISO instant the note was jotted */
+  at: string;
+  text: string;
+  to: NoteTarget[];
+}
+
+export interface VisitWorkspace {
+  /** sections the doctor marked ready (flags count as ready when all are acked) */
+  ready: VisitSectionId[];
+  /** triage flag key (see flagKeys) -> how it was handled */
+  flagAcks: Record<string, FlagAck>;
+  statusChips: Record<string, string[]>;
+  notes: VisitNote[];
+  /** "YYYY-MM-DD" of the next appointment to schedule on finish */
+  nextDate: string | null;
+  /** set when the visit was started from a planned appointment, so "Прервать"
+   *  can put it back */
+  plannedDate?: string | null;
+}
+
+export const MAX_NOTES = 200;
+export const MAX_NOTE_LEN = 500;
+export const MAX_FIELD_LEN = 10000;
+
+export function emptyWorkspace(): VisitWorkspace {
+  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null };
+}
+
+const SECTION_IDS = new Set<string>(VISIT_SECTIONS.map((s) => s.id));
+const TARGET_IDS = new Set<string>(NOTE_TARGETS);
+
+/** Workspace from stored JSON or a request body, with anything malformed dropped. */
+export function parseWorkspace(v: unknown): VisitWorkspace {
+  const ws = emptyWorkspace();
+  if (!v || typeof v !== "object") return ws;
+  const r = v as Record<string, unknown>;
+  if (Array.isArray(r.ready)) {
+    ws.ready = r.ready.filter((x): x is VisitSectionId => typeof x === "string" && SECTION_IDS.has(x));
+  }
+  if (r.flagAcks && typeof r.flagAcks === "object") {
+    for (const [k, a] of Object.entries(r.flagAcks as Record<string, unknown>)) {
+      if (a === "noted" || a === "discussed") ws.flagAcks[k.slice(0, 80)] = a;
+    }
+  }
+  if (r.statusChips && typeof r.statusChips === "object") {
+    for (const group of STATUS_CHIPS) {
+      const picked = (r.statusChips as Record<string, unknown>)[group.id];
+      if (Array.isArray(picked)) {
+        const ok = picked.filter((x): x is string => typeof x === "string" && group.options.includes(x));
+        if (ok.length) ws.statusChips[group.id] = group.multi ? ok : ok.slice(0, 1);
+      }
+    }
+  }
+  if (Array.isArray(r.notes)) {
+    for (const n of r.notes.slice(0, MAX_NOTES)) {
+      if (!n || typeof n !== "object") continue;
+      const { id, at, text, to } = n as Record<string, unknown>;
+      if (typeof id !== "string" || typeof text !== "string" || !text.trim()) continue;
+      const when = typeof at === "string" && !Number.isNaN(Date.parse(at)) ? at : new Date().toISOString();
+      const targets = Array.isArray(to) ? to.filter((t): t is NoteTarget => typeof t === "string" && TARGET_IDS.has(t)) : [];
+      ws.notes.push({ id: id.slice(0, 40), at: when, text: text.trim().slice(0, MAX_NOTE_LEN), to: [...new Set(targets)] });
+    }
+  }
+  if (typeof r.nextDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.nextDate)) ws.nextDate = r.nextDate;
+  if (typeof r.plannedDate === "string") ws.plannedDate = r.plannedDate;
+  return ws;
+}
+
+export function parseFields(v: unknown): VisitFields {
+  const r = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const out = {} as VisitFields;
+  for (const f of VISIT_FIELDS) {
+    out[f] = typeof r[f] === "string" ? (r[f] as string).slice(0, MAX_FIELD_LEN) : "";
+  }
+  return out;
+}
+
+/** The paragraph the status chips make, e.g. "Сознание: ясное. Эмоции: тревожен." */
+export function statusChipsText(chips: Record<string, string[]>): string {
+  return STATUS_CHIPS.filter((g) => chips[g.id]?.length)
+    .map((g) => `${g.label}: ${chips[g.id].join(", ")}.`)
+    .join(" ");
+}
+
+function sentence(t: string): string {
+  const s = t.trim();
+  if (!s) return s;
+  const cap = s.charAt(0).toUpperCase() + s.slice(1);
+  return /[.!?…]$/.test(cap) ? cap : `${cap}.`;
+}
+
+/**
+ * Final protocol text per field: what the doctor typed, then (status only) the
+ * chips paragraph, then the notes filed there. One rule for the preview and for
+ * what finishing stores.
+ */
+export function composeFields(fields: VisitFields, ws: VisitWorkspace): VisitFields {
+  const out = {} as VisitFields;
+  for (const f of VISIT_FIELDS) {
+    const parts: string[] = [];
+    if (f === "observations") {
+      const chips = statusChipsText(ws.statusChips);
+      if (chips) parts.push(chips);
+    }
+    if (fields[f].trim()) parts.push(fields[f].trim());
+    const filed = ws.notes.filter((n) => n.to.includes(f)).map((n) => sentence(n.text));
+    if (filed.length) parts.push(filed.join(" "));
+    out[f] = parts.join("\n");
+  }
+  return out;
+}
+
+/** Stable keys for a list of triage flags: kind plus its occurrence number. */
+export function flagKeys(flags: { kind: string }[]): string[] {
+  const seen = new Map<string, number>();
+  return flags.map((f) => {
+    const n = seen.get(f.kind) ?? 0;
+    seen.set(f.kind, n + 1);
+    return `${f.kind}#${n}`;
+  });
+}
+
+export function isSectionReady(id: VisitSectionId, ws: VisitWorkspace, flagCount: number, flagKeyList: string[]): boolean {
+  if (id === "flags") return flagCount === 0 || flagKeyList.every((k) => ws.flagAcks[k]);
+  return ws.ready.includes(id);
+}
+
+// ── Snapshot: frozen at finish ──────────────────────────────────────────────
+
+export interface VisitStat {
+  /** average over the period, null when there is no data */
+  value: number | null;
+  /** same over the previous period of equal length, for "было …" */
+  prev: number | null;
+  n: number;
+}
+
+export interface VisitOverview {
+  periodFrom: string; // ISO
+  periodTo: string; // ISO
+  days: number;
+  /** "since the last appointment" or "last 30 days" when there was none */
+  sinceLastVisit: boolean;
+  mood: VisitStat; // check-in mood, −2…+2
+  sleep: VisitStat; // hours
+  checkinDays: number;
+  /** weekly mood averages across the period, oldest first (null = no data) */
+  weeklyMood: (number | null)[];
+  meds: {
+    name: string;
+    dosage: string;
+    schedule: string;
+    titration: string | null;
+    takenPct: number | null;
+    skipped: number;
+    answeredPct: number | null;
+  }[];
+  diagnoses: { code: string; name: string; primary: boolean }[];
+  flags: { key: string; kind: string; label: string }[];
+}
+
+export interface VisitSnapshot extends VisitOverview {
+  flagAcks: Record<string, FlagAck>;
+  frozenAt: string;
+}
+
+export function readSnapshot(v: unknown): VisitSnapshot | null {
+  if (!v || typeof v !== "object") return null;
+  const s = v as VisitSnapshot;
+  return typeof s.periodFrom === "string" && Array.isArray(s.meds) ? s : null;
+}
+
+// ── Formatting ──────────────────────────────────────────────────────────────
+
+export function fmtNum(v: number | null, digits = 1): string {
+  if (v === null) return "нет данных";
+  return v.toFixed(digits).replace(".", ",").replace("-", "−");
+}
+
+export function fmtMood(v: number | null): string {
+  if (v === null) return "нет данных";
+  return (v > 0 ? "+" : "") + fmtNum(v);
+}
+
+export function fmtDate(iso: string | Date): string {
+  return new Date(iso).toLocaleDateString("ru-RU");
+}
+
+/** "12 мин" since the visit start; for in-talk note stamps. */
+export function minutesSince(startIso: string, atIso: string): string {
+  const m = Math.max(0, Math.round((Date.parse(atIso) - Date.parse(startIso)) / 60000));
+  return `${m} мин`;
+}

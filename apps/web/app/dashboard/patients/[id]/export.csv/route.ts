@@ -28,7 +28,12 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
           },
         },
       },
-      encounters: { include: { doctor: { select: { name: true } } }, orderBy: { date: "asc" } },
+      encounters: {
+        // a visit still running in visit mode is not part of the record yet
+        where: { status: { not: "in_progress" } },
+        include: { doctor: { select: { name: true } } },
+        orderBy: { date: "asc" },
+      },
       thoughts: { orderBy: { createdAt: "asc" } },
     },
   });

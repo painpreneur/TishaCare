@@ -228,6 +228,11 @@ export default async function PatientRecordExportPage({ params }: { params: { id
                     </p>
                   ) : null,
                 )}
+                {e.therapy && (
+                  <p className="record-field" style={{ whiteSpace: "pre-line" }}>
+                    <span className="record-field-label">Терапия:</span> {e.therapy}
+                  </p>
+                )}
               </li>
             ))}
           </ul>

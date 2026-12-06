@@ -2882,6 +2882,26 @@ table.responses td {
 .visit-finish { border-top: 1px solid #e2e6ec; padding-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; justify-content: space-between; }
 .visit-error { color: #d63939; font-size: 14px; }
 .visit-ok { color: #1f7a3d; }
+.visit-therapy { display: flex; flex-direction: column; gap: 12px; }
+.visit-therapy-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 14px; }
+.visit-med { border: 1px solid #e2e6ec; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.visit-med.ok { border-color: #9fd8b0; }
+.visit-med.pending { border-color: #ecca9c; }
+.visit-med-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; font-size: 15px; }
+.visit-med-head .link-btn { margin-left: auto; }
+.visit-med-facts { display: flex; flex-wrap: wrap; gap: 6px; }
+.visit-pill { font-size: 13px; padding: 3px 10px; border-radius: 12px; }
+.visit-pill.good { background: #e5f6ea; color: #1f7a3d; }
+.visit-pill.warn { background: #fdf7ee; color: #a5641a; }
+.visit-pill.bad { background: #fdf0f0; color: #a02828; }
+.visit-med-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; }
+.visit-med-row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #5d6876; }
+.visit-med-row input, .visit-med-row select, .visit-reason-other { font: inherit; font-size: 14px; min-height: 38px; border: 1px solid #d7dce3; border-radius: 8px; padding: 0 10px; color: #1c2530; background: #fff; }
+.visit-med-row .visit-muted { flex: 1 1 220px; font-size: 13px; }
+.visit-reasons { display: flex; flex-direction: column; gap: 8px; }
+.visit-reasons > .visit-muted { font-size: 13px; }
+.visit-warn { color: #a5641a; font-size: 13px; margin: 0; }
+.visit-pre { white-space: pre-line; }
 .visit-target { color: #3a52d6; font-size: 13px; }
 .visit-running { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; background: #eef1ff; border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 14px; }
 .visit-saved { background: #e5f6ea; color: #1f7a3d; border-radius: 10px; padding: 12px 16px; margin: 12px 0; font-size: 15px; }

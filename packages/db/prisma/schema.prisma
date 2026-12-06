@@ -293,10 +293,13 @@ model Encounter {
   // Frozen at finish (VisitSnapshot): the data the doctor reviewed, so the
   // record never shifts when the patient back-fills check-ins later.
   snapshot     Json?
+  // Visit mode: the therapy decisions as one protocol paragraph ("Терапия").
+  therapy      String?
   createdAt    DateTime @default(now())
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
   doctor  Doctor  @relation(fields: [doctorId], references: [id])
+  medicationChanges MedicationChange[]
 
   @@index([patientId])
   @@index([doctorId, status])
@@ -450,6 +453,7 @@ model Medication {
   prescriberDoctor Doctor?            @relation(fields: [prescriberDoctorId], references: [id])
   reports          MedicationReport[]
   intakes          MedicationIntake[]
+  changes          MedicationChange[]
 
   @@index([patientId])
 }
@@ -561,4 +565,27 @@ model PatientUnlock {
 
   @@unique([patientId, code])
   @@index([patientId])
+}
+
+// A change to a course decided at an appointment (visit mode), with the reason
+// the doctor gave. Written when the visit is finished; one row per course per
+// visit (`key` = medication id, or "new:<n>" for a course started there), so a
+// retried finish never applies the same decision twice.
+model MedicationChange {
+  id           String   @id @default(cuid())
+  medicationId String
+  encounterId  String
+  key          String
+  // "dose" | "titration" | "stop" | "start"
+  kind         String
+  // protocol wording, e.g. "Кветиапин: 50 мг → 100 мг с 07.12."
+  summary      String
+  reason       String?
+  createdAt    DateTime @default(now())
+
+  medication Medication @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  encounter  Encounter  @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+
+  @@unique([encounterId, key])
+  @@index([medicationId])
 }

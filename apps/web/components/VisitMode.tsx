@@ -24,6 +24,9 @@ import {
   type NoteTarget,
   type FlagAck,
 } from "@/lib/visit";
+import { parseDay } from "@tishacare/db/client";
+import { decisionProblem, newMedProblem, therapyText } from "@/lib/visitTherapy";
+import VisitTherapy, { therapyMeds } from "@/components/VisitTherapy";
 
 interface PrevVisit {
   id: string;
@@ -39,6 +42,8 @@ interface Props {
   doctorName: string;
   encounterId: string;
   startedAt: string;
+  /** patient-local "YYYY-MM-DD", for therapy dates */
+  today: string;
   initialFields: VisitFields;
   initialWorkspace: VisitWorkspace;
   overview: VisitOverview;
@@ -53,7 +58,7 @@ const todayIso = () => {
 };
 
 export default function VisitMode(props: Props) {
-  const { patientId, encounterId, startedAt, overview, prevVisit } = props;
+  const { patientId, encounterId, startedAt, overview, prevVisit, today } = props;
   const router = useRouter();
   const [fields, setFields] = useState<VisitFields>(props.initialFields);
   const [ws, setWs] = useState<VisitWorkspace>(props.initialWorkspace);
@@ -183,6 +188,13 @@ export default function VisitMode(props: Props) {
   }
 
   const protocol = composeFields(fields, ws);
+  const todayDate = parseDay(today)!;
+  const tMeds = therapyMeds(overview);
+  const therapyLines = therapyText(tMeds, ws.therapy, todayDate);
+  const therapyIssue =
+    tMeds
+      .map((m) => ws.therapy.decisions[m.id] && decisionProblem(m, ws.therapy.decisions[m.id], todayDate) && m.name)
+      .find(Boolean) || ws.therapy.newMeds.map((n) => newMedProblem(n) && (n.name || "новое назначение")).find(Boolean);
   const unfiled = ws.notes.filter((n) => n.to.length === 0).length;
   const notReady = VISIT_SECTIONS.filter((s) => !readyOf(s.id)).map((s) => s.label);
   const elapsed = minutesSince(startedAt, now);
@@ -357,26 +369,12 @@ export default function VisitMode(props: Props) {
                   Оценка
                 </label>
                 <textarea id="v-assessment" className="visit-ta" rows={5} value={fields.assessment} onChange={setField("assessment")} />
-                <span className="visit-label">Терапия сейчас</span>
-                {overview.meds.length === 0 ? (
-                  <p className="visit-muted">Активных препаратов нет.</p>
-                ) : (
-                  <ul className="visit-meds">
-                    {overview.meds.map((m) => (
-                      <li key={m.name + m.dosage}>
-                        <strong>{m.name}</strong> {m.dosage}, {m.schedule}
-                        {m.titration && <span className="visit-muted"> · {m.titration}</span>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="visit-muted">
-                  Изменить дозу или назначить препарат:{" "}
-                  <Link href={`/dashboard/patients/${patientId}?focus=medications`} target="_blank">
-                    блок «Препараты» в карточке
-                  </Link>{" "}
-                  (откроется в новой вкладке). Что изменили, запишите в оценку или план.
-                </p>
+                <VisitTherapy
+                  overview={overview}
+                  th={ws.therapy}
+                  setTh={(f) => setWs((w) => ({ ...w, therapy: f(w.therapy) }))}
+                  today={today}
+                />
               </>
             )}
 
@@ -492,9 +490,17 @@ export default function VisitMode(props: Props) {
           <section className="visit-main">
             <h1>Протокол приёма</h1>
             {VISIT_FIELDS.map((f) => (
-              <div key={f} className="visit-proto-row">
-                <span className="visit-label">{VISIT_FIELD_LABEL[f]}</span>
-                {protocol[f] ? <p>{protocol[f]}</p> : <p className="visit-muted">Пусто</p>}
+              <div key={f}>
+                <div className="visit-proto-row">
+                  <span className="visit-label">{VISIT_FIELD_LABEL[f]}</span>
+                  {protocol[f] ? <p>{protocol[f]}</p> : <p className="visit-muted">Пусто</p>}
+                </div>
+                {f === "assessment" && (
+                  <div className="visit-proto-row">
+                    <span className="visit-label">Терапия</span>
+                    {therapyLines ? <p className="visit-pre">{therapyLines}</p> : <p className="visit-muted">Без решений</p>}
+                  </div>
+                )}
               </div>
             ))}
             <div className="visit-proto-row">
@@ -502,17 +508,19 @@ export default function VisitMode(props: Props) {
               <p>{ws.nextDate ? fmtDate(ws.nextDate) : <span className="visit-muted">не назначен</span>}</p>
             </div>
             <div className="visit-finish">
-              <span className={flagsLeft ? "visit-error" : "visit-muted"}>
+              <span className={flagsLeft || therapyIssue ? "visit-error" : "visit-muted"}>
                 {flagsLeft
                   ? `Отметьте флаги (${flagsLeft}), чтобы завершить приём`
-                  : notReady.length
+                  : therapyIssue
+                    ? `Терапия: решение по «${therapyIssue}» не дозаполнено`
+                    : notReady.length
                     ? `Не отмечены готовыми: ${notReady.join(", ")}`
                     : "Все разделы готовы"}
               </span>
               <button
                 type="button"
                 className="visit-btn visit-btn-primary"
-                disabled={finishing || flagsLeft > 0}
+                disabled={finishing || flagsLeft > 0 || !!therapyIssue}
                 onClick={finish}
               >
                 {finishing ? "Сохраняю…" : "Завершить и сохранить"}

@@ -15,6 +15,7 @@ import {
   parseWorkspace,
   readSnapshot,
 } from "@/lib/visit";
+import { readTopics, topicsLine } from "@/lib/visitTopics";
 import { PLAN_KIND_LABEL, PLAN_WHO_LABEL, planDueLabel, type PlanKind, type PlanWho } from "@/lib/visitPlan";
 
 // A finished appointment as a record: the protocol, the in-talk notes with
@@ -51,7 +52,9 @@ export default async function EncounterRecordPage({
   const ws = enc.workspace ? parseWorkspace(enc.workspace) : null;
   const minutes =
     enc.startedAt && enc.finishedAt ? Math.max(1, Math.round((enc.finishedAt.getTime() - enc.startedAt.getTime()) / 60000)) : null;
+  const wants = readTopics(enc.patientTopics);
   const protocol: { label: string; text: string | null }[] = [
+    { label: "Пациент хотел обсудить", text: wants ? topicsLine(wants) : null },
     { label: VISIT_FIELD_LABEL.complaints, text: enc.complaints },
     { label: VISIT_FIELD_LABEL.observations, text: enc.observations },
     { label: VISIT_FIELD_LABEL.somatic, text: enc.somatic },

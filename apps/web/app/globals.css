@@ -2971,3 +2971,7 @@ table.responses td {
 .visit-compl-taken:disabled { opacity: .55; }
 .visit-compl-pending { margin: 0; font-size: 14px; color: #3a52d6; }
 .visit-link { font: inherit; background: none; border: none; padding: 0; color: #3a52d6; text-decoration: underline; cursor: pointer; }
+.visit-compl-wants { border: 1px solid #c9d3ff; background: #f5f7ff; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.visit-compl-wants .visit-label { color: #3a52d6; }
+.visit-compl-want { font-size: 13px; background: #fff; border: 1px solid #c9d3ff; padding: 4px 10px; border-radius: 12px; }
+.visit-compl-want-text { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }

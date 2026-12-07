@@ -2950,6 +2950,99 @@ table.responses td {
 .visit-line { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
 @media (max-width: 900px) { .visit-record-grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* ── Doctor-panel buttons ─────────────────────────────────────────────
+   `.link-btn` reads as a soft tinted chip (not a bare underlined link) and
+   page-header actions are outlined buttons in the visit-mode style. Scoped to
+   .doc-panel so the patient mini app keeps its own look. */
+.doc-panel .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  background: #eef1ff;
+  color: #3a52d6;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.doc-panel .link-btn:hover:not(:disabled) {
+  background: #e0e6ff;
+  text-decoration: none;
+}
+.doc-panel .link-btn.danger {
+  background: #fdeeee;
+  color: #c23b3b;
+}
+.doc-panel .link-btn.danger:hover:not(:disabled) {
+  background: #fadcdc;
+}
+.doc-panel .link-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.doc-panel .link-btn:focus-visible,
+.doc-panel .logout-btn:focus-visible {
+  outline: 2px solid #4f6bfe;
+  outline-offset: 2px;
+}
+
+/* page header: outlined, equal-height buttons */
+.page-header-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.doc-panel .page-header-actions .link-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #d7dce3;
+  border-radius: 8px;
+  background: #fff;
+  color: #1c2530;
+  box-shadow: 0 1px 2px rgba(20, 30, 50, 0.04);
+}
+.doc-panel .page-header-actions .link-btn:hover:not(:disabled) {
+  background: #f4f6f8;
+  border-color: #c8ced8;
+}
+.doc-panel .page-header-actions .link-btn.danger {
+  color: #c23b3b;
+  border-color: #f0cccc;
+}
+.doc-panel .page-header-actions .link-btn.danger:hover:not(:disabled) {
+  background: #fdf1f1;
+  border-color: #e6b3b3;
+}
+.doc-panel .page-header-actions .unlink-confirm .link-btn.danger {
+  background: #d64545;
+  border-color: #d64545;
+  color: #fff;
+}
+.doc-panel .page-header-actions .unlink-confirm .link-btn.danger:hover:not(:disabled) {
+  background: #bf3636;
+}
+
+/* topbar: Клиника / Настройки / Выйти */
+.doc-panel .logout-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  background: #fff;
+  color: #1c2530;
+  font: inherit;
+  font-size: 13px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+.doc-panel .logout-btn:hover {
+  background: #f4f6f8;
+  border-color: #c8ced8;
+}
 /* Visit mode: scales */
 .visit-scales { display: flex; flex-direction: column; gap: 14px; }
 .visit-scale { border: 1px solid #e2e6ec; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }

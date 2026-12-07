@@ -129,12 +129,12 @@ export default function PatientHome({
       >
         План на трудный момент
       </Link>
-      <DoctorMessages />
       <UpcomingVisitCard base={base} />
+      <ActivityBlock data={damData} />
+      <DoctorMessages />
       <TodayDoses />
       <MilestoneCard data={damData} />
       <UnlockCard data={damData} />
-      <ActivityBlock data={damData} />
       <FeatureGrid features={primary} cardClassName="primary" />
       <div style={{ height: 12 }} />
       <FeatureGrid features={features} />

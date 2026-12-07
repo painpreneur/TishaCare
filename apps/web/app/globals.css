@@ -1270,7 +1270,13 @@ table.responses td {
 
 /* Safety plan */
 
+/* pinned while the home scrolls: one slim line, always one tap away; the
+   page-coloured ring hides cards scrolling underneath its edges */
 .patient-home-safety {
+  position: sticky;
+  top: 6px;
+  z-index: 20;
+  box-shadow: 0 0 0 6px #f4f6f8;
   display: block;
   margin: 4px 0 14px;
   padding: 10px 14px;
@@ -1767,11 +1773,25 @@ table.responses td {
 /* Activity summary block (home) */
 .activity-block {
   margin: 0 0 12px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(20, 30, 50, 0.06);
+}
+
+.activity-title {
+  flex-basis: 100%;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1c2530;
 }
 
 .activity-line {
-  margin: 4px 0;
-  font-size: 14px;
+  font-size: 13px;
   color: #3a4551;
 }
 

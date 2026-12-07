@@ -10,6 +10,14 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 // Collapsed content is not mounted — charts and tables only render once opened.
 const STORE_KEY = "tc_patient_panels";
 
+// Page-wide "раскрыть все / скрыть все": PanelsToggleAll dispatches SET_EVENT
+// with { open }, every panel follows and stores it. Panels report their state
+// via STATE_EVENT so the toggle knows which label to show; QUERY_EVENT asks
+// already-mounted panels to report again.
+export const PANELS_SET_EVENT = "tc-panels:set";
+export const PANELS_STATE_EVENT = "tc-panels:state";
+export const PANELS_QUERY_EVENT = "tc-panels:query";
+
 function readState(id: string): boolean | undefined {
   try {
     const raw = localStorage.getItem(STORE_KEY);
@@ -71,6 +79,32 @@ export default function CollapsiblePanel({
     const saved = readState(id);
     if (saved !== undefined) setOpen(saved);
   }, [id, forceOpen]);
+
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+    window.dispatchEvent(new CustomEvent(PANELS_STATE_EVENT, { detail: { id, open } }));
+  }, [id, open]);
+
+  useEffect(() => {
+    function onSet(e: Event) {
+      const next = (e as CustomEvent<{ open: boolean }>).detail.open;
+      writeState(id, next);
+      setOpen(next);
+    }
+    function onQuery() {
+      window.dispatchEvent(
+        new CustomEvent(PANELS_STATE_EVENT, { detail: { id, open: openRef.current } }),
+      );
+    }
+    window.addEventListener(PANELS_SET_EVENT, onSet);
+    window.addEventListener(PANELS_QUERY_EVENT, onQuery);
+    return () => {
+      window.removeEventListener(PANELS_SET_EVENT, onSet);
+      window.removeEventListener(PANELS_QUERY_EVENT, onQuery);
+      window.dispatchEvent(new CustomEvent(PANELS_STATE_EVENT, { detail: { id, open: null } }));
+    };
+  }, [id]);
 
   function toggle() {
     setOpen((prev) => {

@@ -28,6 +28,7 @@ import PrescribeMedication from "@/components/PrescribeMedication";
 import DoctorMedControls from "@/components/DoctorMedControls";
 import DoctorUnlinkPatient from "@/components/DoctorUnlinkPatient";
 import CollapsiblePanel from "@/components/CollapsiblePanel";
+import PanelsToggleAll from "@/components/PanelsToggleAll";
 import { ENCOUNTER_FIELDS, ENCOUNTER_FIELD_LABEL, ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels, isPoorlyTolerated } from "@/lib/medication";
 import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
@@ -529,6 +530,7 @@ export default async function PatientPage({
       <div className="page-header">
         <h2>{patient.name}</h2>
         <div className="page-header-actions">
+          <PanelsToggleAll />
           <Link
             href={`/dashboard/patients/${patient.id}/export`}
             target="_blank"

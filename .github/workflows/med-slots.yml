@@ -1,0 +1,46 @@
+name: Med reminders pinger
+
+# Vercel Hobby runs crons once a day, but a med-intake reminder has to arrive
+# at the dose time. This workflow hits /api/cron/med-slots every 5 minutes
+# instead of an outside pinger service. The repo is public, so scheduled runs
+# cost nothing.
+#
+# Needs, in the repo settings (Settings → Secrets and variables → Actions):
+#   variable APP_URL     production origin, e.g. https://example.com (no slash)
+#   secret   CRON_SECRET the same value as CRON_SECRET in Vercel Production
+#
+# GitHub may start a scheduled run a few minutes late under load; the handler
+# accepts slots up to 3 hours old, so a late tick only delays a reminder.
+# GitHub turns schedules off after 60 days without commits to the repo.
+
+on:
+  schedule:
+    # off the round minutes, which are GitHub's busiest
+    - cron: "3-58/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: med-slots
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/cron/med-slots
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Set the APP_URL variable and the CRON_SECRET secret in the repo settings"
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            --retry 2 --retry-delay 10 --retry-all-errors \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${APP_URL%/}/api/cron/med-slots"
+          echo

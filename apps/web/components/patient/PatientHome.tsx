@@ -4,20 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
-import { usePatientBasePath } from "@/lib/patientPortal";
+import { PATIENT_START_PATH, usePatientBasePath } from "@/lib/patientPortal";
 import { INTRO_SEEN_KEY } from "@/lib/intro";
-import FeatureGrid from "./FeatureGrid";
-import DamScene from "./DamScene";
-import MilestoneCard from "./MilestoneCard";
-import UnlockCard from "./UnlockCard";
-import ActivityBlock from "./ActivityBlock";
-import DoctorMessages from "./DoctorMessages";
-import UpcomingVisitCard from "./UpcomingVisitCard";
-import TodayDoses from "./TodayDoses";
-import { fetchDamHome, type DamHomeData } from "@/lib/damClient";
-import type { PatientFeature } from "./patientFeature";
-
-export type { PatientFeature };
 
 function introSeen(): boolean {
   try {
@@ -27,20 +15,13 @@ function introSeen(): boolean {
   }
 }
 
-// Shared home for /miniapp and /app: runs the consent -> onboarding gate, then
-// shows the daily pair (primary) and the rest of the menu (features).
-export default function PatientHome({
-  primary,
-  features,
-}: {
-  primary: PatientFeature[];
-  features: PatientFeature[];
-}) {
+// Entry point for /miniapp and /app. There is no home screen any more (the
+// bottom bar in PatientShell is the menu): this runs the consent -> onboarding
+// gate and then opens the start screen, «Динамика».
+export default function PatientHome() {
   const router = useRouter();
   const base = usePatientBasePath();
-  const [patientName, setPatientName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [damData, setDamData] = useState<DamHomeData | null>(null);
 
   useEffect(() => {
     // Guards against React StrictMode's double-invoke in dev and against the
@@ -70,9 +51,7 @@ export default function PatientHome({
           router.replace(withDevTelegramIdParam(`${base}/profile?onboarding=1`));
           return;
         }
-        setPatientName(data.patientName);
-        // one fetch for MilestoneCard + ActivityBlock + DamScene
-        fetchDamHome().then((d) => active && setDamData(d));
+        router.replace(withDevTelegramIdParam(`${base}${PATIENT_START_PATH}`));
       })
       .catch(() => {
         if (!active) return;
@@ -102,43 +81,9 @@ export default function PatientHome({
     );
   }
 
-  if (!patientName) {
-    return (
-      <div className="miniapp-card">
-        <p className="empty">Загрузка...</p>
-      </div>
-    );
-  }
-
   return (
-    <div>
-      <div className="patient-home-head">
-        <h1>Здравствуйте, {patientName}!</h1>
-        <Link
-          href={withDevTelegramIdParam(`${base}/profile`)}
-          className="patient-home-profile"
-          aria-label="Профиль"
-          title="Профиль"
-        >
-          ⚙
-        </Link>
-      </div>
-      <Link
-        href={withDevTelegramIdParam(`${base}/safety`)}
-        className="patient-home-safety"
-      >
-        План на трудный момент
-      </Link>
-      <UpcomingVisitCard base={base} />
-      <ActivityBlock data={damData} />
-      <DoctorMessages />
-      <TodayDoses />
-      <MilestoneCard data={damData} />
-      <UnlockCard data={damData} />
-      <FeatureGrid features={primary} cardClassName="primary" />
-      <div style={{ height: 12 }} />
-      <FeatureGrid features={features} />
-      <DamScene size="compact" data={damData} />
+    <div className="miniapp-card">
+      <p className="empty">Загрузка...</p>
     </div>
   );
 }

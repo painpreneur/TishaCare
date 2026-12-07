@@ -6,6 +6,7 @@ import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient"
 import { usePatientBasePath } from "@/lib/patientPortal";
 import { SIDE_EFFECT_TAGS, tagsToLabels } from "@/lib/medication";
 import BackLink from "@/components/miniapp/BackLink";
+import TodayDoses from "./TodayDoses";
 import DrugFields from "@/components/DrugFields";
 import DoseScheduleFields, {
   EMPTY_SCHEDULE,
@@ -400,6 +401,7 @@ export default function MedicationsPanel() {
   return (
     <div>
       <BackLink />
+      <TodayDoses />
       <div className="miniapp-card">
         <h1>Медикаменты</h1>
         {managedByDoctor && (

@@ -5,6 +5,9 @@ import Image from "next/image";
 import { fetchDamHome, type DamHomeData } from "@/lib/damClient";
 import { unlockInfo } from "@/lib/unlocks";
 import BackLink from "@/components/miniapp/BackLink";
+import ActivityBlock from "./ActivityBlock";
+import MilestoneCard from "./MilestoneCard";
+import UnlockCard from "./UnlockCard";
 
 // "Открытия" as its own screen, in two parts:
 //  - "Путь к первому приёму": an ordered checklist the patient can finish
@@ -50,6 +53,9 @@ export default function DiscoveriesScreen() {
   return (
     <div>
       <BackLink />
+      <ActivityBlock data={data} />
+      <MilestoneCard data={data} />
+      <UnlockCard data={data} />
 
       <div className="miniapp-card">
         <h1>Открытия</h1>

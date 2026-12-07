@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentPatient } from "@/lib/patientSession";
+import PatientShell from "@/components/patient/PatientShell";
 import PatientLogoutButton from "@/components/PatientLogoutButton";
 
 // Authed shell for the patient web portal. /app/login and /app/register live
@@ -17,7 +18,9 @@ export default async function PortalLayout({ children }: { children: React.React
           <PatientLogoutButton />
         </div>
       </div>
-      <div className="miniapp-page">{children}</div>
+      <div className="miniapp-page">
+        <PatientShell>{children}</PatientShell>
+      </div>
     </div>
   );
 }

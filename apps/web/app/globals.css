@@ -307,30 +307,7 @@ a {
    messenger keeps its "jump to top" button, so a right thumb reaches it on a
    one-handed grip. Also reachable by a pull-in swipe from the right edge
    (see BackLink.tsx). */
-.patient-home-btn {
-  position: fixed;
-  right: 12px;
-  bottom: clamp(48px, 12%, 150px);
-  z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 9px 14px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(2px);
-  border: 1px solid #e2e6ec;
-  box-shadow: 0 6px 20px rgba(20, 30, 50, 0.18);
-  color: #4f6bfe;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-}
 
-.patient-home-btn span {
-  font-size: 15px;
-  line-height: 1;
-}
 
 .panel {
   background: #fff;
@@ -632,8 +609,7 @@ table.responses td {
 .miniapp-page {
   max-width: 480px;
   margin: 0 auto;
-  /* a little tail so the last line clears the floating "Домой" button */
-  padding: 20px 16px 56px;
+  padding: 12px 16px 24px;
 }
 
 .miniapp-card {
@@ -887,32 +863,8 @@ table.responses td {
   color: #3d57e0;
 }
 
-.patient-home-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 4px 0 14px;
-}
 
-.patient-home-head h1 {
-  margin: 0;
-  font-size: 18px;
-}
 
-.patient-home-profile {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(20, 30, 50, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  text-decoration: none;
-}
 
 .tests-group-title {
   margin: 0 0 10px;
@@ -1272,21 +1224,6 @@ table.responses td {
 
 /* pinned while the home scrolls: one slim line, always one tap away; the
    page-coloured ring hides cards scrolling underneath its edges */
-.patient-home-safety {
-  position: sticky;
-  top: 6px;
-  z-index: 20;
-  box-shadow: 0 0 0 6px #f4f6f8;
-  display: block;
-  margin: 4px 0 14px;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: #f4f6f9;
-  border: 1px solid #e6eaf0;
-  color: #465063;
-  font-size: 14px;
-  text-decoration: none;
-}
 
 .doctor-messages {
   margin: 4px 0 16px;
@@ -3088,3 +3025,241 @@ table.responses td {
 .visit-compl-wants .visit-label { color: #3a52d6; }
 .visit-compl-want { font-size: 13px; background: #fff; border: 1px solid #c9d3ff; padding: 4px 10px; border-radius: 12px; }
 .visit-compl-want-text { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+
+/* ── Patient app shell: no home screen, top row + bottom tab bar ─────────── */
+.patient-shell {
+  /* room for the fixed tab bar + iPhone home indicator */
+  padding-bottom: calc(76px + env(safe-area-inset-bottom));
+}
+
+.patient-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 -16px 12px;
+  padding: 8px 16px;
+  background: rgba(244, 246, 248, 0.94);
+  backdrop-filter: blur(6px);
+}
+.patient-topbar__safety,
+.patient-topbar__doctors {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.patient-topbar__safety {
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  color: #465063;
+}
+.patient-topbar__doctors {
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  color: #3a52d6;
+}
+.patient-topbar__safety.is-active,
+.patient-topbar__doctors.is-active {
+  background: #eef1ff;
+  border-color: #cfd8ff;
+}
+.patient-dot {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #e5484d;
+  border: 2px solid #f4f6f8;
+}
+
+.patient-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid #e6eaf0;
+  box-shadow: 0 -4px 16px rgba(20, 30, 50, 0.06);
+}
+@media (min-width: 481px) {
+  .patient-tabbar {
+    border: 1px solid #e6eaf0;
+    border-bottom: 0;
+    border-radius: 16px 16px 0 0;
+  }
+}
+.patient-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 52px;
+  padding: 6px 2px 4px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: #6b7684;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.patient-tab__icon {
+  font-size: 22px;
+  line-height: 1;
+  filter: grayscale(0.6);
+  opacity: 0.8;
+  transition: filter 0.15s ease, opacity 0.15s ease, transform 0.15s ease;
+}
+.patient-tab__label {
+  white-space: nowrap;
+}
+.patient-tab.is-active {
+  color: #3a52d6;
+}
+.patient-tab.is-active .patient-tab__icon {
+  filter: none;
+  opacity: 1;
+  transform: translateY(-1px);
+}
+.patient-tab--record {
+  justify-content: center;
+}
+.patient-tab__plus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-top: -22px;
+  border-radius: 50%;
+  background: #4f6bfe;
+  color: #fff;
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1;
+  box-shadow: 0 6px 16px rgba(79, 107, 254, 0.38), 0 0 0 4px #fff;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.patient-tab--record:active .patient-tab__plus {
+  transform: scale(0.94);
+}
+.patient-tab--record[aria-expanded="true"] .patient-tab__plus {
+  background: #3d57e0;
+}
+.patient-tab:focus-visible {
+  outline: 2px solid #4f6bfe;
+  outline-offset: -2px;
+}
+
+.patient-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  background: rgba(20, 30, 50, 0.28);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: patient-fade 0.15s ease;
+}
+.patient-sheet {
+  width: 100%;
+  max-width: 480px;
+  margin-bottom: calc(80px + env(safe-area-inset-bottom));
+  padding: 14px 12px 10px;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(20, 30, 50, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: patient-rise 0.18s ease;
+}
+@media (max-width: 504px) {
+  .patient-sheet {
+    width: calc(100% - 24px);
+  }
+}
+.patient-sheet__title {
+  margin: 0 6px 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7684;
+}
+.patient-sheet__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+.patient-sheet__item:active,
+.patient-sheet__item:hover {
+  background: #f4f6f8;
+}
+.patient-sheet__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eef1ff;
+  font-size: 20px;
+}
+.patient-sheet__name {
+  display: block;
+  font-size: 15px;
+  font-weight: 600;
+}
+.patient-sheet__desc {
+  display: block;
+  font-size: 12px;
+  color: #6b7684;
+}
+@keyframes patient-fade {
+  from { opacity: 0; }
+}
+@keyframes patient-rise {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.patient-profile-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 16px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  color: #465063;
+  font-size: 14px;
+  text-decoration: none;
+}

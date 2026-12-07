@@ -128,7 +128,7 @@ export default function CognitiveTest() {
             {result.disclaimer}
           </p>
           <Link href={homeHref} className="btn-primary btn-inline" style={{ marginTop: 16 }}>
-            На главную
+            К динамике
           </Link>
         </div>
       </div>

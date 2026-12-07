@@ -1,0 +1,159 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import { usePatientBasePath } from "@/lib/patientPortal";
+
+// Patient app chrome shared by /miniapp and /app: there is no home screen.
+// Top row: «План на трудный момент» (left, one tap from any screen, a clinical
+// requirement) and «Мои врачи» (right). Bottom bar in the thumb zone with the
+// record action in the middle: «＋» opens a sheet with Чек-ин / Сон / Мысль.
+
+type Tab = { path: string; icon: string; label: string };
+
+const LEFT_TABS: Tab[] = [
+  { path: "/discoveries", icon: "🧭", label: "Открытия" },
+  { path: "/tests", icon: "📋", label: "Опросники" },
+];
+const RIGHT_TABS: Tab[] = [
+  { path: "/progress", icon: "📈", label: "Динамика" },
+  { path: "/medications", icon: "💊", label: "Лекарства" },
+];
+
+const RECORD_ACTIONS: { path: string; icon: string; title: string; desc: string }[] = [
+  { path: "/checkin", icon: "📝", title: "Чек-ин", desc: "Отметить состояние" },
+  { path: "/sleep", icon: "😴", title: "Сон", desc: "Когда лёг и когда встал" },
+  { path: "/thoughts", icon: "📓", title: "Мысль", desc: "Записать, что беспокоит" },
+];
+
+// Screens that run before the patient is set up, or need the whole screen.
+const BARE_PATHS = ["", "/intro", "/consent", "/cognitive-test"];
+
+export default function PatientShell({ children }: { children: ReactNode }) {
+  const base = usePatientBasePath();
+  const pathname = usePathname() ?? "";
+  const sub = pathname.slice(base.length);
+
+  // Mini App local testing carries ?devTelegramId; read after mount so the
+  // server and first client render agree.
+  const [devQuery, setDevQuery] = useState("");
+  const [onboarding, setOnboarding] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [doctorDot, setDoctorDot] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const dev = params.get("devTelegramId");
+    setDevQuery(dev ? `?devTelegramId=${encodeURIComponent(dev)}` : "");
+    setOnboarding(params.get("onboarding") === "1");
+    setSheetOpen(false);
+  }, [pathname]);
+
+  const bare = BARE_PATHS.includes(sub) || (sub === "/profile" && onboarding);
+
+  useEffect(() => {
+    if (bare) return;
+    let active = true;
+    fetch("/api/miniapp/doctor-notes", { headers: miniAppAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!active || !d) return;
+        setDoctorDot((d.notes ?? []).some((n: { read?: boolean }) => !n.read));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bare, pathname]);
+
+  useEffect(() => {
+    if (!sheetOpen) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheetOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheetOpen]);
+
+  if (bare) return <>{children}</>;
+
+  const href = (path: string) => `${base}${path}${devQuery}`;
+  const isActive = (path: string) => sub === path || sub.startsWith(`${path}/`);
+  const recordActive = RECORD_ACTIONS.some((a) => isActive(a.path));
+
+  const tab = (t: Tab) => (
+    <Link
+      key={t.path}
+      href={href(t.path)}
+      className={`patient-tab${isActive(t.path) ? " is-active" : ""}`}
+      aria-current={isActive(t.path) ? "page" : undefined}
+    >
+      <span className="patient-tab__icon" aria-hidden>
+        {t.icon}
+      </span>
+      <span className="patient-tab__label">{t.label}</span>
+    </Link>
+  );
+
+  return (
+    <div className="patient-shell">
+      <div className="patient-topbar">
+        <Link
+          href={href("/safety")}
+          className={`patient-topbar__safety${isActive("/safety") ? " is-active" : ""}`}
+        >
+          План на трудный момент
+        </Link>
+        <Link
+          href={href("/care")}
+          className={`patient-topbar__doctors${isActive("/care") ? " is-active" : ""}`}
+        >
+          Мои врачи
+          {doctorDot && <span className="patient-dot" aria-label="есть новое сообщение" />}
+        </Link>
+      </div>
+
+      {children}
+
+      {sheetOpen && (
+        <div className="patient-sheet-backdrop" onClick={() => setSheetOpen(false)}>
+          <div
+            className="patient-sheet"
+            role="dialog"
+            aria-label="Сделать запись"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="patient-sheet__title">Сделать запись</p>
+            {RECORD_ACTIONS.map((a) => (
+              <Link key={a.path} href={href(a.path)} className="patient-sheet__item">
+                <span className="patient-sheet__icon" aria-hidden>
+                  {a.icon}
+                </span>
+                <span>
+                  <span className="patient-sheet__name">{a.title}</span>
+                  <span className="patient-sheet__desc">{a.desc}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <nav className="patient-tabbar" aria-label="Разделы">
+        {LEFT_TABS.map(tab)}
+        <button
+          type="button"
+          className={`patient-tab patient-tab--record${recordActive || sheetOpen ? " is-active" : ""}`}
+          aria-expanded={sheetOpen}
+          aria-label="Сделать запись"
+          onClick={() => setSheetOpen((o) => !o)}
+        >
+          <span className="patient-tab__plus" aria-hidden>
+            {sheetOpen ? "×" : "+"}
+          </span>
+        </button>
+        {RIGHT_TABS.map(tab)}
+      </nav>
+    </div>
+  );
+}

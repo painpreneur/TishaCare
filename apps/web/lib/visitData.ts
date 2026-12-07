@@ -2,7 +2,8 @@ import { prisma, localToday, medScheduleLabel, readSteps, titrationLabel } from 
 import { assessPatient } from "@/lib/triage";
 import { intakeStats } from "@/lib/intakes";
 import { injectionDays } from "@/lib/depotCoverage";
-import { flagKeys, type VisitOverview } from "@/lib/visit";
+import { tagsToLabels } from "@/lib/medication";
+import { flagKeys, type PrevPlanItem, type VisitOverview } from "@/lib/visit";
 
 // Server side of visit mode: the "since the last appointment" numbers and the
 // triage flags the doctor reviews. The same function feeds the live screen and
@@ -40,6 +41,7 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
         select: { medicationId: true, scheduledFor: true, status: true, respondedAt: true },
       },
       responses: { include: { questionnaire: true }, orderBy: { completedAt: "desc" }, take: 30 },
+      safetyPlan: { select: { updatedAt: true } },
       medications: {
         where: { status: "active" },
         orderBy: { startedAt: "asc" },
@@ -73,9 +75,17 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
   const meds = patient.medications.map((m) => {
     const st = intakeStats(oralIntakes.filter((i) => i.medicationId === m.id && inPeriod(i.scheduledFor)));
     const steps = readSteps(m.titrationSteps);
+    const sideEffects = [
+      ...new Set(m.reports.filter((r) => inPeriod(r.date)).flatMap((r) => tagsToLabels(r.sideEffectTags))),
+    ];
     return {
+      id: m.id,
       name: m.name,
       dosage: m.dosage,
+      frequency: m.frequency,
+      form: m.form,
+      steps,
+      sideEffects,
       schedule: medScheduleLabel(m),
       titration: steps ? titrationLabel(steps, today) : null,
       takenPct: m.form === "depot" ? null : st.takenPct,
@@ -98,6 +108,58 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
   });
   const keys = flagKeys(triage.flags);
 
+  // Latest score per questionnaire (last 90 days) and the one before it: the
+  // therapy section offers them as reasons ("PHQ-9: 14, было 8").
+  const recentFrom = until.getTime() - 90 * DAY;
+  const scales: NonNullable<VisitOverview["scales"]> = [];
+  const seen = new Set<string>();
+  for (const r of patient.responses) {
+    if (r.completedAt.getTime() > until.getTime() || r.completedAt.getTime() < recentFrom) continue;
+    if (seen.has(r.questionnaireId)) continue;
+    seen.add(r.questionnaireId);
+    const prev = patient.responses.find(
+      (x) => x.questionnaireId === r.questionnaireId && x.completedAt.getTime() < r.completedAt.getTime(),
+    );
+    scales.push({ title: r.questionnaire.title, score: r.score, date: r.completedAt.toISOString(), prev: prev ? prev.score : null });
+  }
+
+  // The plan still open from earlier visits (normally the last one; a point
+  // nobody judged carries over), judged by the data where the data can tell.
+  const openPlan = await prisma.planItem.findMany({
+    where: { patientId, status: "open", encounter: { status: "done", date: { lt: until } } },
+    orderBy: { createdAt: "asc" },
+  });
+  const days = Math.max(1, Math.round(span / DAY));
+  const sleepDays = new Set(patient.sleepEntries.filter((e) => inPeriod(e.date)).map((e) => e.date.toISOString().slice(0, 10))).size;
+  const ddmm = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
+  const prevPlan: PrevPlanItem[] = openPlan.map((i) => {
+    let result: string | null = null;
+    let ok: boolean | null = null;
+    if (i.kind === "diary_sleep" || i.kind === "diary_mood") {
+      const n = i.kind === "diary_sleep" ? sleepDays : checkinDays;
+      result = `${n} из ${days} дн.`;
+      ok = n >= 0.7 * days;
+    } else if (i.kind === "scale" && i.ref) {
+      const r = patient.responses.find((x) => x.questionnaire.code === i.ref && x.completedAt.getTime() > from.getTime() && x.completedAt.getTime() <= until.getTime());
+      result = r ? `пройден ${ddmm(r.completedAt)}: ${r.score} баллов` : "не пройден";
+      ok = !!r;
+    } else if (i.kind === "safety") {
+      const upd = patient.safetyPlan?.updatedAt;
+      const fresh = !!upd && upd.getTime() > from.getTime();
+      result = fresh ? `обновлён ${ddmm(upd!)}` : "не обновлялся";
+      ok = fresh;
+    }
+    return {
+      id: i.id,
+      kind: i.kind,
+      title: i.title,
+      who: i.who,
+      due: i.dueOn ? i.dueOn.toISOString().slice(0, 10) : null,
+      result,
+      ok,
+    };
+  });
+
   return {
     periodFrom: from.toISOString(),
     periodTo: until.toISOString(),
@@ -108,6 +170,8 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     checkinDays,
     weeklyMood,
     meds,
+    scales,
+    prevPlan,
     diagnoses: patient.diagnoses,
     flags: triage.flags.map((f, i) => ({ key: keys[i], kind: f.kind, label: f.label })),
   };

@@ -15,6 +15,8 @@ import {
   parseWorkspace,
   readSnapshot,
 } from "@/lib/visit";
+import { readTopics, topicsLine } from "@/lib/visitTopics";
+import { PLAN_KIND_LABEL, PLAN_WHO_LABEL, planDueLabel, type PlanKind, type PlanWho } from "@/lib/visitPlan";
 
 // A finished appointment as a record: the protocol, the in-talk notes with
 // where each went, and (for visits run in visit mode) the data frozen at the
@@ -37,7 +39,10 @@ export default async function EncounterRecordPage({
 
   const enc = await prisma.encounter.findFirst({
     where: { id: params.encId, patientId: patient.id },
-    include: { doctor: { select: { name: true } } },
+    include: {
+      doctor: { select: { name: true } },
+      planItems: { orderBy: { createdAt: "asc" } },
+    },
   });
   if (!enc) notFound();
   if (enc.status === "in_progress") redirect(`/dashboard/patients/${patient.id}/visit/${enc.id}`);
@@ -47,11 +52,17 @@ export default async function EncounterRecordPage({
   const ws = enc.workspace ? parseWorkspace(enc.workspace) : null;
   const minutes =
     enc.startedAt && enc.finishedAt ? Math.max(1, Math.round((enc.finishedAt.getTime() - enc.startedAt.getTime()) / 60000)) : null;
+  const wants = readTopics(enc.patientTopics);
   const protocol: { label: string; text: string | null }[] = [
+    { label: "Пациент хотел обсудить", text: wants ? topicsLine(wants) : null },
     { label: VISIT_FIELD_LABEL.complaints, text: enc.complaints },
     { label: VISIT_FIELD_LABEL.observations, text: enc.observations },
+    { label: VISIT_FIELD_LABEL.somatic, text: enc.somatic },
     { label: VISIT_FIELD_LABEL.anamnesisUpdate, text: enc.anamnesisUpdate },
+    { label: VISIT_FIELD_LABEL.resources, text: enc.resources },
+    { label: "Шкалы", text: enc.scales },
     { label: VISIT_FIELD_LABEL.assessment, text: enc.assessment },
+    { label: "Терапия", text: enc.therapy },
     { label: VISIT_FIELD_LABEL.plan, text: enc.plan },
     { label: "Заметка", text: enc.note },
   ];
@@ -85,10 +96,27 @@ export default async function EncounterRecordPage({
               .map((p) => (
                 <div key={p.label} className="visit-proto-row">
                   <span className="visit-label">{p.label}</span>
-                  <p>{p.text}</p>
+                  <p className="visit-pre">{p.text}</p>
                 </div>
               ))}
           </div>
+          {enc.planItems.length > 0 && (
+            <div className="panel">
+              <h3>План до следующего приёма</h3>
+              {enc.planItems.map((p) => (
+                <p key={p.id} className="visit-line">
+                  <span className="visit-plan-kind">{PLAN_KIND_LABEL[p.kind as PlanKind] ?? p.kind}</span> {p.title}
+                  <span className="visit-muted">
+                    {p.dueOn
+                      ? ` · ${planDueLabel({ kind: p.kind as PlanKind, due: p.dueOn.toISOString().slice(0, 10) })}`
+                      : p.kind.startsWith("diary") ? " · ежедневно" : ""}
+                    {` · ${PLAN_WHO_LABEL[p.who as PlanWho] ?? p.who}`}
+                    {p.status !== "open" && ` · ${p.status === "done" ? "выполнено" : "не выполнено"}${p.result ? ` (${p.result})` : ""}`}
+                  </span>
+                </p>
+              ))}
+            </div>
+          )}
           {ws && ws.notes.length > 0 && enc.startedAt && (
             <div className="panel">
               <h3>Заметки по ходу беседы</h3>
@@ -148,6 +176,24 @@ export default async function EncounterRecordPage({
                 </p>
               ))}
             </div>
+            {(snap.prevPlan ?? []).length > 0 && (
+              <div className="panel">
+                <h3>Как выполнен прошлый план</h3>
+                {snap.prevPlan!.map((p) => {
+                  const v = snap.planReview?.[p.id] ?? (p.kind === "next" ? (snap.asked?.includes(p.id) ? "done" : null) : p.ok === null ? null : p.ok ? "done" : "not_done");
+                  return (
+                    <p key={p.id} className="visit-line">
+                      {p.kind === "next" ? `Спросить: ${p.title}` : p.title}
+                      {p.result && <span className="visit-muted"> · {p.result}</span>}
+                      {" · "}
+                      <span className={v === "done" ? "visit-ok" : "visit-muted"}>
+                        {v === "done" ? (p.kind === "next" ? "спросили" : "выполнено") : v === "not_done" ? "не выполнено" : "без отметки"}
+                      </span>
+                    </p>
+                  );
+                })}
+              </div>
+            )}
             <div className="panel">
               <h3>Флаги и как отработаны</h3>
               {snap.flags.length === 0 ? (

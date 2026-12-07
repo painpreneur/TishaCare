@@ -1,18 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma, Prisma } from "@tishacare/db";
+import { prisma, Prisma, PHQ9_CODE, PHQ9_DEF } from "@tishacare/db";
 import { getCurrentDoctor } from "@/lib/session";
 import { licenseGate } from "@/lib/license";
 import { recordPatientProgress } from "@/lib/patientProgress";
 import { loadRunningVisit } from "@/lib/visitAccess";
 import { buildVisitOverview } from "@/lib/visitData";
-import { composeFields, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSnapshot } from "@/lib/visit";
+import { applyTherapy, checkTherapy } from "@/lib/visitTherapyApply";
+import { allPlanItems, patientPlanLines } from "@/lib/visitPlan";
+import { closePrevPlan, savePlanItems, tellPatientAfterVisit } from "@/lib/visitPlanApply";
+import { loadScaleBase } from "@/lib/visitScalesData";
+import { PHQ_ITEM9, YMRS_ITEMS, phqBand, phqScore, scaleProtocolLines, ymrsFilled, ymrsScore } from "@/lib/visitScales";
+import { composeFields, visitAnsweredFlags, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSnapshot } from "@/lib/visit";
 
 // "Завершить приём": the running visit becomes the done record.
 //   - the protocol fields are composed (typed text + status chips + filed notes),
 //   - every triage flag must be acknowledged,
 //   - the reviewed data is frozen into `snapshot`,
 //   - "what's new" is appended to the patient's anamnesis,
-//   - the next appointment, if chosen, is scheduled as a planned encounter.
+//   - the next appointment, if chosen, is scheduled as a planned encounter,
+//   - the therapy decisions are applied to the courses (lib/visitTherapyApply),
+//   - the plan points are saved and the previous plan closed (lib/visitPlanApply),
+//   - "resources and goals" are appended to the patient's card,
+//   - a PHQ-9 the doctor filled from the patient's words is stored as the
+//     patient's response (marked source "doctor"); the scales go to the protocol,
+//   - after the visit is saved the patient gets one message (therapy + plan).
 export async function POST(req: NextRequest, { params }: { params: { id: string; encId: string } }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
@@ -25,14 +36,22 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
   const body = await req.json().catch(() => ({}));
   const ws = parseWorkspace(body.workspace);
   ws.plannedDate = parseWorkspace(enc.workspace).plannedDate ?? null;
-  const fields = composeFields(parseFields(body.fields), ws);
-  if (VISIT_FIELDS.every((f) => !fields[f].trim())) {
+  const startedAt = enc.startedAt ?? enc.date;
+  const fields = composeFields(parseFields(body.fields), ws, startedAt.toISOString());
+  const planItems = allPlanItems(ws.notes, ws.plan, startedAt.toISOString(), ws.nextDate);
+  const therapy = await checkTherapy(params.id, enc.id, ws.therapy);
+  if ("error" in therapy) return NextResponse.json({ error: `Терапия: ${therapy.error}` }, { status: 400 });
+  const therapyLines = therapy.plan.text;
+  const scaleBase = await loadScaleBase(params.id, startedAt);
+  const scaleLines = scaleProtocolLines(ws.scales, scaleBase).join("\n");
+  if (VISIT_FIELDS.every((f) => !fields[f].trim()) && !therapyLines && !scaleLines) {
     return NextResponse.json({ error: "Протокол пуст: заполните хотя бы один раздел" }, { status: 400 });
   }
 
   const finishedAt = new Date();
   const overview = await buildVisitOverview(params.id, enc.startedAt ?? enc.date);
   if (!overview) return NextResponse.json({ error: "Пациент не найден" }, { status: 404 });
+  Object.assign(ws.flagAcks, visitAnsweredFlags(overview.flags, ws));
   const missing = overview.flags.filter((f) => !ws.flagAcks[f.key]);
   if (missing.length) {
     return NextResponse.json(
@@ -41,7 +60,14 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
     );
   }
   const flagAcks = Object.fromEntries(overview.flags.map((f) => [f.key, ws.flagAcks[f.key]]));
-  const snapshot: VisitSnapshot = { ...overview, flagAcks, frozenAt: finishedAt.toISOString() };
+  const snapshot: VisitSnapshot = {
+    ...overview,
+    flagAcks,
+    planReview: ws.plan.review,
+    asked: ws.plan.asked,
+    scaleBase,
+    frozenAt: finishedAt.toISOString(),
+  };
 
   let nextDate: Date | null = null;
   if (ws.nextDate) {
@@ -57,21 +83,31 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
   // Sequential writes (no interactive transaction through the extended client):
   // side records first, the encounter flip last, so a failure leaves the visit
   // running and "Завершить" can simply be pressed again.
+  let therapyTold: string[] = [];
   {
     const tx = prisma;
-    if (fields.anamnesisUpdate.trim()) {
-      const p = await tx.patient.findUnique({ where: { id: params.id }, select: { anamnesis: true } });
-      const stamp = (enc.startedAt ?? enc.date).toLocaleDateString("ru-RU");
-      const entry = `${stamp} (приём): ${fields.anamnesisUpdate.trim()}`;
-      // a retried finish must not append the same entry twice
-      if (!p?.anamnesis?.includes(entry)) await tx.patient.update({
-        where: { id: params.id },
-        data: {
-          anamnesis: p?.anamnesis?.trim() ? `${p.anamnesis.trim()}\n\n${entry}` : entry,
-          anamnesisUpdatedAt: finishedAt,
-          anamnesisUpdatedById: doctor.id,
-        },
-      });
+    const stamp = startedAt.toLocaleDateString("ru-RU");
+    if (fields.anamnesisUpdate.trim() || fields.resources.trim()) {
+      const p = await tx.patient.findUnique({ where: { id: params.id }, select: { anamnesis: true, resources: true } });
+      // dated entries; a retried finish must not append the same one twice
+      const append = (cur: string | null | undefined, text: string) => {
+        const entry = `${stamp} (приём): ${text.trim()}`;
+        if (!text.trim() || cur?.includes(entry)) return undefined;
+        return cur?.trim() ? `${cur.trim()}\n\n${entry}` : entry;
+      };
+      const anamnesis = append(p?.anamnesis, fields.anamnesisUpdate);
+      const resources = append(p?.resources, fields.resources);
+      if (anamnesis !== undefined || resources !== undefined) {
+        await tx.patient.update({
+          where: { id: params.id },
+          data: {
+            ...(anamnesis !== undefined
+              ? { anamnesis, anamnesisUpdatedAt: finishedAt, anamnesisUpdatedById: doctor.id }
+              : {}),
+            ...(resources !== undefined ? { resources } : {}),
+          },
+        });
+      }
     }
 
     if (nextDate) {
@@ -90,6 +126,48 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
       }
     }
 
+    therapyTold = await applyTherapy({
+      patientId: params.id,
+      encounterId: enc.id,
+      doctorId: doctor.id,
+      th: ws.therapy,
+      plan: therapy.plan,
+    });
+
+    // PHQ-9 from the patient's words: their response like any other (the
+    // triage reads item 9 from it); a retried finish finds it by the visit id.
+    const phq = ws.scales.phq;
+    if (phq.mode === "done" && phq.source === "doctor") {
+      const have = await tx.questionnaireResponse.findFirst({
+        where: { patientId: params.id, questionnaire: { code: PHQ9_CODE }, answers: { contains: `"encounterId":"${enc.id}"` } },
+        select: { id: true },
+      });
+      if (!have) {
+        const q = await tx.questionnaire.upsert({
+          where: { code: PHQ9_CODE },
+          update: {},
+          create: { code: PHQ9_CODE, title: PHQ9_DEF.title, description: PHQ9_DEF.description },
+        });
+        const score = phqScore(phq.answers);
+        await tx.questionnaireResponse.create({
+          data: {
+            patientId: params.id,
+            questionnaireId: q.id,
+            score,
+            answers: JSON.stringify({
+              submission: phq.answers,
+              interpretation: { diagnosis: phqBand(score), selfHarm: (phq.answers[PHQ_ITEM9] ?? 0) > 0 },
+              source: "doctor",
+              encounterId: enc.id,
+            }),
+          },
+        });
+      }
+    }
+
+    await savePlanItems(params.id, enc.id, planItems);
+    await closePrevPlan({ encounterId: enc.id, prev: overview.prevPlan ?? [], review: ws.plan.review, asked: ws.plan.asked });
+
     await tx.encounter.update({
       where: { id: enc.id },
       data: {
@@ -97,15 +175,30 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
         finishedAt,
         complaints: fields.complaints || null,
         observations: fields.observations || null,
+        somatic: fields.somatic || null,
+        resources: fields.resources || null,
         anamnesisUpdate: fields.anamnesisUpdate || null,
         assessment: fields.assessment || null,
         plan: fields.plan || null,
+        therapy: therapyLines || null,
+        scales: scaleLines || null,
+        ymrsClinician: ymrsFilled(ws.scales.ymrs) === YMRS_ITEMS.length ? ymrsScore(ws.scales.ymrs) : null,
+        cgiS: ws.scales.cgi,
         workspace: ws as unknown as Prisma.InputJsonValue,
         snapshot: snapshot as unknown as Prisma.InputJsonValue,
       },
     });
   }
 
+  await tellPatientAfterVisit({
+    patientId: params.id,
+    doctor,
+    visitDate: startedAt,
+    nextDate,
+    therapy: therapyTold,
+    plan: patientPlanLines(planItems),
+    send: ws.plan.send,
+  });
   await recordPatientProgress(params.id);
   return NextResponse.json({ ok: true });
 }

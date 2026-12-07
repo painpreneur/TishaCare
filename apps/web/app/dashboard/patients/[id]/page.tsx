@@ -30,6 +30,7 @@ import DoctorUnlinkPatient from "@/components/DoctorUnlinkPatient";
 import CollapsiblePanel from "@/components/CollapsiblePanel";
 import PanelsToggleAll from "@/components/PanelsToggleAll";
 import { ENCOUNTER_FIELDS, ENCOUNTER_FIELD_LABEL, ENCOUNTER_TYPE_LABEL } from "@/lib/encounter";
+import { reasonTail } from "@/lib/visitTherapy";
 import { MED_STATUS_LABEL, PRESCRIBER_LABEL, tagsToLabels, isPoorlyTolerated } from "@/lib/medication";
 import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
@@ -114,6 +115,11 @@ export default async function PatientPage({
         include: {
           reports: { orderBy: { date: "desc" } },
           prescriberDoctor: { select: { name: true } },
+          changes: {
+            orderBy: { createdAt: "desc" },
+            take: 3,
+            include: { encounter: { select: { id: true, date: true } } },
+          },
         },
       },
       thoughts: { orderBy: { createdAt: "desc" }, take: 20 },
@@ -291,6 +297,19 @@ export default async function PatientPage({
             <span className="encounter-field-label">Причина отмены:</span> {m.stopReason}
           </p>
         )}
+        {m.changes.map((c) => (
+          <p key={c.id} className="encounter-field">
+            <span className="encounter-field-label">
+              На приёме{" "}
+              <Link href={`/dashboard/patients/${patient.id}/encounters/${c.encounter.id}`}>
+                {c.encounter.date.toLocaleDateString("ru-RU")}
+              </Link>
+              :
+            </span>{" "}
+            {c.summary}
+            {c.reason && <span className="visit-muted">{reasonTail(c.reason)}</span>}
+          </p>
+        ))}
         {!licenseInactive && (
           <DoctorMedControls
             patientId={patient.id}
@@ -796,6 +815,14 @@ export default async function PatientPage({
               diagnoses={patient.diagnoses}
               readOnly={licenseInactive}
             />
+            {patient.resources && (
+              <div style={{ marginTop: 12 }}>
+                <span className="encounter-field-label">Ресурсы и цели (с приёмов)</span>
+                <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
+                  {patient.resources}
+                </p>
+              </div>
+            )}
             {patient.anamnesisUpdatedAt && (
               <p className="empty" style={{ marginTop: 8 }}>
                 Обновлено {new Date(patient.anamnesisUpdatedAt).toLocaleDateString("ru-RU")}
@@ -892,7 +919,7 @@ export default async function PatientPage({
                         <Link href={`/dashboard/patients/${patient.id}/encounters/${e.id}`}>Открыть</Link>
                       </span>
                     </div>
-                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && (
+                    {ENCOUNTER_FIELDS.every((f) => !e[f]) && !e.anamnesisUpdate && !e.therapy && !e.somatic && !e.resources && !e.scales && (
                       <p className="encounter-field" style={{ color: "#a5641a" }}>Протокол не заполнен</p>
                     )}
                     {ENCOUNTER_FIELDS.map((f) =>
@@ -901,6 +928,21 @@ export default async function PatientPage({
                           <span className="encounter-field-label">{ENCOUNTER_FIELD_LABEL[f]}:</span> {e[f]}
                         </p>
                       ) : null
+                    )}
+                    {e.therapy && (
+                      <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
+                        <span className="encounter-field-label">Терапия:</span> {e.therapy}
+                      </p>
+                    )}
+                    {e.somatic && (
+                      <p className="encounter-field">
+                        <span className="encounter-field-label">Соматика и побочные:</span> {e.somatic}
+                      </p>
+                    )}
+                    {e.scales && (
+                      <p className="encounter-field" style={{ whiteSpace: "pre-line" }}>
+                        <span className="encounter-field-label">Шкалы:</span> {e.scales}
+                      </p>
                     )}
                   </li>
                 ))}

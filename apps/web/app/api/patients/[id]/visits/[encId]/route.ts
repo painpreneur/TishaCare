@@ -29,6 +29,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     data: {
       complaints: fields.complaints || null,
       observations: fields.observations || null,
+      somatic: fields.somatic || null,
+      resources: fields.resources || null,
       anamnesisUpdate: fields.anamnesisUpdate || null,
       assessment: fields.assessment || null,
       plan: fields.plan || null,
@@ -57,6 +59,8 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
         startedAt: null,
         complaints: null,
         observations: null,
+        somatic: null,
+        resources: null,
         anamnesisUpdate: null,
         assessment: null,
         plan: null,

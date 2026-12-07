@@ -89,6 +89,10 @@ interface RecordInput {
     complaints: string | null;
     observations: string | null;
     assessment: string | null;
+    therapy: string | null;
+    somatic: string | null;
+    resources: string | null;
+    scales: string | null;
     plan: string | null;
     note: string | null;
     doctor: { name: string };
@@ -219,7 +223,7 @@ export function buildPatientRecordCsv(p: RecordInput): string {
   }
 
   section("Приёмы и встречи");
-  lines.push(row(["Дата", "Тип", "Статус", "Жалобы", "Статус/наблюдения", "Оценка", "План", "Заметка"]));
+  lines.push(row(["Дата", "Тип", "Статус", "Жалобы", "Статус/наблюдения", "Оценка", "Терапия", "Соматика и побочные", "Ресурсы и цели", "Шкалы", "План", "Заметка"]));
   for (const e of p.encounters) {
     lines.push(
       row([
@@ -229,6 +233,10 @@ export function buildPatientRecordCsv(p: RecordInput): string {
         e.complaints ?? "",
         e.observations ?? "",
         e.assessment ?? "",
+        e.therapy ?? "",
+        e.somatic ?? "",
+        e.resources ?? "",
+        e.scales ?? "",
         e.plan ?? "",
         e.note ?? "",
       ]),

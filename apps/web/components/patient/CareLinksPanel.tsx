@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import Link from "next/link";
+import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
+import { usePatientBasePath } from "@/lib/patientPortal";
+import DoctorMessages from "./DoctorMessages";
+import UpcomingVisitCard from "./UpcomingVisitCard";
 import BackLink from "@/components/miniapp/BackLink";
 
 interface CareLink {
@@ -26,6 +30,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function CareLinksPanel() {
+  const base = usePatientBasePath();
   const [links, setLinks] = useState<CareLink[] | null>(null);
   const [inviteCode, setInviteCode] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -133,6 +138,8 @@ export default function CareLinksPanel() {
   return (
     <div>
       <BackLink />
+      <DoctorMessages />
+      <UpcomingVisitCard base={base} />
 
       {links === null ? (
         <div className="miniapp-card">
@@ -195,6 +202,12 @@ export default function CareLinksPanel() {
             {connectForm}
           </div>
         </>
+      )}
+
+      {links !== null && (
+        <Link href={withDevTelegramIdParam(`${base}/profile`)} className="patient-profile-link">
+          <span aria-hidden>⚙</span> Профиль и настройки
+        </Link>
       )}
     </div>
   );

@@ -1,16 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePatientHomeHref } from "@/lib/patientPortal";
 
-// "Домой" lives low on the right edge, roughly where a messenger keeps its
-// "jump to top" button — within reach of a right thumb on a one-handed grip.
-// It is also reachable by a pull-in swipe: start within a few mm of the right
-// edge and drag left.
-// The edge-start requirement keeps this from clashing with content swipes
-// (e.g. the check-in wizard changing steps).
+// Right-edge pull-in swipe = "back": start within a few mm of the right edge
+// and drag left. Goes to the previous screen, or to the start screen
+// («Динамика») when there is no history. No visible button: the bottom bar in
+// PatientShell is the navigation. The edge-start requirement keeps this from
+// clashing with content swipes (e.g. the check-in wizard changing steps).
 const EDGE_START_PX = 28;
 const MIN_DX = 60;
 const MAX_DY = 50;
@@ -40,7 +38,8 @@ export default function BackLink() {
       const dx = t.clientX - sx;
       const dy = t.clientY - sy;
       if (dx <= -MIN_DX && Math.abs(dy) <= MAX_DY && Date.now() - st <= MAX_MS) {
-        router.push(href);
+        if (window.history.length > 1) router.back();
+        else router.push(href);
       }
     }
 
@@ -52,10 +51,5 @@ export default function BackLink() {
     };
   }, [href, router]);
 
-  return (
-    <Link href={href} className="patient-home-btn" aria-label="На главный экран">
-      <span aria-hidden="true">⌂</span>
-      Домой
-    </Link>
-  );
+  return null;
 }

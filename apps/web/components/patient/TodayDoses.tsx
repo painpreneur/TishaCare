@@ -67,7 +67,7 @@ export default function TodayDoses() {
         fetch(`/api/miniapp/medications/${m.medicationId}/reports`, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
-          body: JSON.stringify({ sideEffectTags: ["rash"], note: "Отмечено на главной во время титрации" }),
+          body: JSON.stringify({ sideEffectTags: ["rash"], note: "Отмечено в «Лекарствах» во время титрации" }),
         })
           .then((r) => r.ok)
           .catch(() => false)

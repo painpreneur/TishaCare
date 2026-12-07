@@ -56,6 +56,21 @@ export default function VisitComplaints({
 
   return (
     <div className="visit-compl">
+      {base.wants && (
+        <div className="visit-compl-wants">
+          <span className="visit-label">Пациент хочет обсудить · ответ в боте {ddmm(base.wants.at)}</span>
+          {base.wants.topics.length > 0 && (
+            <div className="visit-compl-tags">
+              {base.wants.topics.map((t) => (
+                <span key={t} className="visit-compl-want">
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+          {base.wants.text && <p className="visit-compl-want-text">«{base.wants.text}»</p>}
+        </div>
+      )}
       {base.prev && (
         <div className="visit-compl-block">
           <span className="visit-label">Жалобы с прошлого приёма {ddmm(base.prev.date)}</span>

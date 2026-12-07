@@ -2,6 +2,7 @@ import { prisma, parseStateTags, STATE_TAGS } from "@tishacare/db";
 import { parseEmotions } from "@/lib/thoughts";
 import { fmtMood, fmtNum } from "@/lib/visit";
 import { parseComplaints, type ComplaintBase } from "@/lib/visitComplaints";
+import { readTopics } from "@/lib/visitTopics";
 
 // Server side of the "Жалобы" section: the patient's own words since the last
 // appointment, how often each state tag came up, and per complaint wording a
@@ -33,7 +34,27 @@ function plural(n: number, one: string, few: string, many: string): string {
 const inN = (n: number, one: string, many: string) => `в ${n} ${n % 10 === 1 && n % 100 !== 11 ? one : many}`;
 const nights = (n: number) => `${n} ${plural(n, "ночь", "ночи", "ночей")}`;
 
-export async function loadComplaintBase(patientId: string, before: Date): Promise<ComplaintBase> {
+/**
+ * What the patient asked to discuss: on the visit's own row when it was
+ * started from the planned appointment, otherwise on a planned appointment of
+ * theirs answered in the last week (the doctor started a fresh visit).
+ */
+async function loadWants(patientId: string, encounterId: string): Promise<ComplaintBase["wants"]> {
+  const enc =
+    (await prisma.encounter.findFirst({
+      where: { id: encounterId, patientTopicsAt: { not: null } },
+      select: { patientTopics: true, patientTopicsAt: true },
+    })) ??
+    (await prisma.encounter.findFirst({
+      where: { patientId, status: "planned", patientTopicsAt: { gte: new Date(Date.now() - 7 * DAY) } },
+      orderBy: { date: "asc" },
+      select: { patientTopics: true, patientTopicsAt: true },
+    }));
+  const t = enc ? readTopics(enc.patientTopics) : null;
+  return t && enc?.patientTopicsAt ? { ...t, at: enc.patientTopicsAt.toISOString() } : null;
+}
+
+export async function loadComplaintBase(patientId: string, encounterId: string, before: Date): Promise<ComplaintBase> {
   const last = await prisma.encounter.findFirst({
     where: { patientId, status: "done", date: { lt: before } },
     orderBy: { date: "desc" },
@@ -42,7 +63,7 @@ export async function loadComplaintBase(patientId: string, before: Date): Promis
   const from = last ? last.date : new Date(before.getTime() - DEFAULT_PERIOD_DAYS * DAY);
   const prevFrom = new Date(from.getTime() - Math.max(DAY, before.getTime() - from.getTime()));
 
-  const [checkIns, thoughts, sleep] = await Promise.all([
+  const [checkIns, thoughts, sleep, wants] = await Promise.all([
     prisma.checkIn.findMany({
       where: { patientId, date: { gte: prevFrom, lte: before } },
       orderBy: { date: "desc" },
@@ -58,6 +79,7 @@ export async function loadComplaintBase(patientId: string, before: Date): Promis
       orderBy: { date: "desc" },
       select: { id: true, date: true, hours: true, wakeTime: true, quality: true, note: true },
     }),
+    loadWants(patientId, encounterId),
   ]);
   const now = checkIns.filter((c) => c.date >= from);
   const prevCheckIns = checkIns.filter((c) => c.date < from);
@@ -142,5 +164,6 @@ export async function loadComplaintBase(patientId: string, before: Date): Promis
     records,
     tagFreq,
     evidence,
+    wants,
   };
 }

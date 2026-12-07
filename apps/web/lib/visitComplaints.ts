@@ -46,6 +46,8 @@ export interface ComplaintBase {
   tagFreq: { label: string; n: number }[];
   /** complaint wording -> what the data shows */
   evidence: Record<string, string>;
+  /** what the patient asked to discuss, answered in the bot before the visit */
+  wants: { topics: string[]; text: string; at: string } | null;
 }
 
 export const MAX_COMPLAINTS = 30;

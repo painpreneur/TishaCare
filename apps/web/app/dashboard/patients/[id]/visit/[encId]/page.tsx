@@ -35,7 +35,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       include: { doctor: { select: { name: true } } },
     }),
     loadScaleBase(patient.id, startedAt),
-    loadComplaintBase(patient.id, startedAt),
+    loadComplaintBase(patient.id, enc.id, startedAt),
   ]);
   if (!overview) notFound();
 

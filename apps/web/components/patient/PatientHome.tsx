@@ -12,6 +12,7 @@ import MilestoneCard from "./MilestoneCard";
 import UnlockCard from "./UnlockCard";
 import ActivityBlock from "./ActivityBlock";
 import DoctorMessages from "./DoctorMessages";
+import UpcomingVisitCard from "./UpcomingVisitCard";
 import TodayDoses from "./TodayDoses";
 import { fetchDamHome, type DamHomeData } from "@/lib/damClient";
 import type { PatientFeature } from "./patientFeature";
@@ -129,6 +130,7 @@ export default function PatientHome({
         План на трудный момент
       </Link>
       <DoctorMessages />
+      <UpcomingVisitCard base={base} />
       <TodayDoses />
       <MilestoneCard data={damData} />
       <UnlockCard data={damData} />

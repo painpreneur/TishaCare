@@ -280,6 +280,11 @@ model Encounter {
   // Set when the "your appointment is tomorrow" bot nudge has gone out, so the
   // daily reminder cron never sends it twice.
   reminderSentAt DateTime?
+  // What the patient wants to discuss, answered in the Mini App before a
+  // planned appointment (lib/visitTopics): JSON { topics: string[], text }.
+  // Shown to the doctor at the top of the visit's "Жалобы".
+  patientTopics   String?
+  patientTopicsAt DateTime?
   complaints   String?
   observations String?
   assessment   String?

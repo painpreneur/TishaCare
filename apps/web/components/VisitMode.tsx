@@ -31,6 +31,8 @@ import VisitTherapy, { therapyMeds } from "@/components/VisitTherapy";
 import VisitPlan from "@/components/VisitPlan";
 import type { PlanReview } from "@/lib/visitPlan";
 import VisitScales from "@/components/VisitScales";
+import VisitComplaints from "@/components/VisitComplaints";
+import type { ComplaintBase, ComplaintsWorkspace } from "@/lib/visitComplaints";
 import { scaleProtocolLines, type ScaleBase, type ScaleWorkspace } from "@/lib/visitScales";
 
 interface PrevVisit {
@@ -54,6 +56,8 @@ interface Props {
   overview: VisitOverview;
   /** last scale results before this visit */
   scaleBase: ScaleBase;
+  /** the patient's records, tag counts and evidence for the complaints */
+  complaintBase: ComplaintBase;
   prevVisit: PrevVisit | null;
 }
 
@@ -65,7 +69,7 @@ const todayIso = () => {
 };
 
 export default function VisitMode(props: Props) {
-  const { patientId, encounterId, startedAt, overview, prevVisit, today, scaleBase } = props;
+  const { patientId, encounterId, startedAt, overview, prevVisit, today, scaleBase, complaintBase } = props;
   const router = useRouter();
   const [fields, setFields] = useState<VisitFields>(props.initialFields);
   const [ws, setWs] = useState<VisitWorkspace>(props.initialWorkspace);
@@ -175,6 +179,10 @@ export default function VisitMode(props: Props) {
     }));
   const setScales = useCallback(
     (f: (s: ScaleWorkspace) => ScaleWorkspace) => setWs((w) => ({ ...w, scales: f(w.scales) })),
+    [],
+  );
+  const setComplaints = useCallback(
+    (f: (c: ComplaintsWorkspace) => ComplaintsWorkspace) => setWs((w) => ({ ...w, complaints: f(w.complaints) })),
     [],
   );
   const removeNote = (noteId: string) => setWs((w) => ({ ...w, notes: w.notes.filter((n) => n.id !== noteId) }));
@@ -341,12 +349,13 @@ export default function VisitMode(props: Props) {
               ))}
 
             {section === "complaints" && (
-              <>
-                <label htmlFor="v-complaints" className="visit-label">
-                  Жалобы со слов пациента
-                </label>
-                <textarea id="v-complaints" className="visit-ta" rows={8} value={fields.complaints} onChange={setField("complaints")} />
-              </>
+              <VisitComplaints
+                base={complaintBase}
+                cw={ws.complaints}
+                setCw={setComplaints}
+                extra={fields.complaints}
+                setExtra={(v) => setFields((prev) => ({ ...prev, complaints: v }))}
+              />
             )}
 
             {section === "status" && (

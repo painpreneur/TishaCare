@@ -6,6 +6,7 @@
 import { emptyTherapy, parseTherapy, type TherapyWorkspace } from "./visitTherapy";
 import { allPlanItems, emptyPlan, parsePlan, planProtocolLines, type PlanReview, type PlanWorkspace } from "./visitPlan";
 import { emptyScales, parseScales, type ScaleBase, type ScaleWorkspace } from "./visitScales";
+import { complaintsProtocolText, emptyComplaints, parseComplaints, type ComplaintsWorkspace } from "./visitComplaints";
 import type { TitrationStep } from "@tishacare/db/client";
 
 export const VISIT_SECTIONS = [
@@ -112,6 +113,8 @@ export interface VisitWorkspace {
   plan: PlanWorkspace;
   /** PHQ-9 at the visit, the doctor's YMRS and CGI-S (lib/visitScales) */
   scales: ScaleWorkspace;
+  /** complaint items and last visit's complaints' dynamics (lib/visitComplaints) */
+  complaints: ComplaintsWorkspace;
   /** set when the visit was started from a planned appointment, so "Прервать"
    *  can put it back */
   plannedDate?: string | null;
@@ -122,7 +125,7 @@ export const MAX_NOTE_LEN = 500;
 export const MAX_FIELD_LEN = 10000;
 
 export function emptyWorkspace(): VisitWorkspace {
-  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy(), plan: emptyPlan(), scales: emptyScales() };
+  return { ready: [], flagAcks: {}, statusChips: {}, notes: [], nextDate: null, therapy: emptyTherapy(), plan: emptyPlan(), scales: emptyScales(), complaints: emptyComplaints() };
 }
 
 const SECTION_IDS = new Set<string>(VISIT_SECTIONS.map((s) => s.id));
@@ -165,6 +168,7 @@ export function parseWorkspace(v: unknown): VisitWorkspace {
   ws.therapy = parseTherapy(r.therapy);
   ws.plan = parsePlan(r.plan);
   ws.scales = parseScales(r.scales);
+  ws.complaints = parseComplaints(r.complaints);
   return ws;
 }
 
@@ -192,14 +196,18 @@ function sentence(t: string): string {
 }
 
 /**
- * Final protocol text per field: what the doctor typed, then (status only) the
- * chips paragraph, then the notes filed there, then (plan only) the plan
+ * Final protocol text per field: (complaints only) the complaint items, (status
+ * only) the chips paragraph, then what the doctor typed, then the notes filed there, then (plan only) the plan
  * points. One rule for the preview and for what finishing stores.
  */
 export function composeFields(fields: VisitFields, ws: VisitWorkspace, startedAt: string): VisitFields {
   const out = {} as VisitFields;
   for (const f of VISIT_FIELDS) {
     const parts: string[] = [];
+    if (f === "complaints") {
+      const items = complaintsProtocolText(ws.complaints);
+      if (items) parts.push(items);
+    }
     if (f === "observations") {
       const chips = statusChipsText(ws.statusChips);
       if (chips) parts.push(chips);

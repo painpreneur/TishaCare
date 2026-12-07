@@ -2944,3 +2944,30 @@ table.responses td {
 .visit-scale-change { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0; border-bottom: 1px solid #f0f2f5; max-width: 420px; }
 .visit-worse { color: #a02828; font-weight: 600; }
 .visit-better { color: #1f7a3d; font-weight: 600; }
+
+/* Visit mode, "Жалобы" */
+.visit-compl { display: flex; flex-direction: column; gap: 22px; }
+.visit-compl-block { display: flex; flex-direction: column; gap: 8px; }
+.visit-compl-head { display: flex; align-items: baseline; gap: 10px; }
+.visit-compl-head .visit-label { flex: 1; }
+.visit-compl-prev { flex: 0 0 220px; font-size: 15px; }
+.visit-compl-group { flex: 0 0 150px; font-size: 13px; color: #5d6876; }
+.visit-compl-item { border: 1px solid #e2e6ec; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.visit-compl-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.visit-compl-item-head strong { font-size: 15px; flex: 1 1 200px; }
+.visit-compl-item-head .visit-muted { font-size: 12px; }
+.visit-compl-remove { min-height: 32px; padding: 0 10px; }
+.visit-compl-inputs { display: flex; flex-wrap: wrap; gap: 8px; }
+.visit-compl-input { flex: 1 1 240px; font: inherit; font-size: 14px; min-height: 38px; border: 1px solid #d7dce3; border-radius: 8px; padding: 0 10px; color: #1c2530; }
+.visit-compl-input.since { flex: 0 1 180px; }
+.visit-compl-evidence { font-size: 13px; color: #1f5e8a; background: #eef6fc; border-radius: 8px; padding: 6px 10px; }
+.visit-compl-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.visit-compl-record { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; border-left: 3px solid #d7dce3; padding: 6px 0 6px 12px; }
+.visit-compl-record.strong { border-left-color: #e08a8a; }
+.visit-compl-record-when { flex: 0 0 120px; }
+.visit-compl-record-text { font-size: 15px; flex: 1 1 240px; }
+.visit-compl-strong { font-size: 12px; color: #a02828; }
+.visit-compl-record .visit-btn { min-height: 34px; }
+.visit-compl-taken:disabled { opacity: .55; }
+.visit-compl-pending { margin: 0; font-size: 14px; color: #3a52d6; }
+.visit-link { font: inherit; background: none; border: none; padding: 0; color: #3a52d6; text-decoration: underline; cursor: pointer; }

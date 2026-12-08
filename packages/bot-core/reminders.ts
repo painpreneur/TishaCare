@@ -22,7 +22,7 @@ export async function sendDueCheckinReminders(telegram: Telegram): Promise<numbe
   const gapBefore = new Date(Date.now() - REENGAGE_GAP_DAYS * 24 * 60 * 60 * 1000);
 
   const keyboard = openMiniAppKeyboard("/miniapp/checkin");
-  const text = "Привет! Не забудьте отметить своё состояние сегодня 🙂";
+  const text = "Привет! Не забудьте отметить своё состояние сегодня ❤️";
 
   let sent = 0;
   for (const patient of patients) {

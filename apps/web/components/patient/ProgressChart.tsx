@@ -350,7 +350,7 @@ function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
         />
         <Tooltip formatter={(v: number) => `${Math.round(v)}%`} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line
+        <Line isAnimationActive={false}
           type="monotone"
           dataKey="a"
           name={a.label}
@@ -359,7 +359,7 @@ function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
           dot={{ r: 3 }}
           connectNulls
         />
-        <Line
+        <Line isAnimationActive={false}
           type="monotone"
           dataKey="b"
           name={b.label}
@@ -436,9 +436,9 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
           <PolarAngleAxis dataKey="area" fontSize={11} />
           <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
           {multi && (
-            <Radar name={first.date} dataKey="first" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
+            <Radar isAnimationActive={false} name={first.date} dataKey="first" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
           )}
-          <Radar
+          <Radar isAnimationActive={false}
             name={multi ? latest.date : "Сейчас"}
             dataKey="latest"
             stroke="#4f6bfe"
@@ -480,7 +480,7 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
               <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />
               <YAxis domain={[0, 10]} fontSize={12} stroke="#9aa4b2" />
               <Tooltip />
-              <Line
+              <Line isAnimationActive={false}
                 type="monotone"
                 dataKey="avg"
                 name="Среднее"
@@ -520,7 +520,7 @@ function WeekRhythm({ days }: { days: WeekRhythmDay[] }) {
           <XAxis dataKey="label" fontSize={12} stroke="#9aa4b2" />
           <YAxis domain={[0, 100]} ticks={[0, 50, 100]} fontSize={12} stroke="#9aa4b2" width={34} unit="%" />
           <Tooltip formatter={(v: number) => `${Math.round(v)}%`} />
-          <Bar dataKey="moodPct" name="Настроение" fill="#4f6bfe" radius={[4, 4, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="moodPct" name="Настроение" fill="#4f6bfe" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
       <p className="hint">

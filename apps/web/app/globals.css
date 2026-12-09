@@ -406,6 +406,24 @@ a {
   box-shadow: 0 1px 3px rgba(28, 37, 48, 0.12);
 }
 
+/* Narrow phones: four labels stay in one row (no wrap) down to 320px */
+@media (max-width: 379px) {
+  .range-seg {
+    gap: 0;
+  }
+
+  .range-seg button {
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 339px) {
+  .range-seg button {
+    font-size: 11px;
+  }
+}
+
 /* «Как читать график» on the mood tab of Моя динамика, under the chart */
 
 .chart-guide {

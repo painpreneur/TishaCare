@@ -6,7 +6,7 @@ import { BALANCE_WHEEL_CODE, BALANCE_WHEEL_TITLE, interpretBalanceWheel } from "
 import { generateInviteCode, generateConnectCode } from "./invite";
 import { seedCareScenarios } from "./seedDemoCare";
 import { seedRoster } from "./seedDemoRoster";
-import { seedConfig, wipeProdDemo } from "./seedProfile";
+import { seedConfig } from "./seedProfile";
 import {
   COGNITIVE_TEST_CODE,
   COGNITIVE_TEST_TITLE,
@@ -135,10 +135,6 @@ const demoCognitiveSubmission: CognitiveTestSubmission = {
 
 async function main() {
   const cfg = seedConfig();
-  if (cfg.profile === "prod-demo") {
-    const removed = await wipeProdDemo(prisma, cfg);
-    console.log(`prod-demo: removed the previous demo (${removed} patients)`);
-  }
   const passwordHash = await bcrypt.hash(cfg.password, 10);
 
   const clinic = await prisma.clinic.create({
@@ -688,7 +684,7 @@ async function main() {
   });
 
   console.log("Seed complete.");
-  const pw = cfg.profile === "local" ? cfg.password : "<DEMO_PASSWORD>";
+  const pw = cfg.password;
   console.log(`Doctor login (clinic admin):  ${cfg.emails.admin} / ${pw}`);
   console.log(`Doctor login (clinic member): ${cfg.emails.member} / ${pw}`);
   console.log(`Doctor login (solo):          ${cfg.emails.solo} / ${pw}`);

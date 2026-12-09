@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Radar,
   RadarChart,
@@ -33,6 +33,9 @@ import ChartGuide from "./ChartGuide";
 
 // 0 = all time
 const RANGES = [7, 30, 90, 0];
+// A period the patient picked by hand; without it the server picks one from
+// check-in density (lib/progressRange.ts).
+const RANGE_KEY = "tc.progress.days";
 
 // Patient-facing view of their own trends. "Настроение" (default) is the
 // check-in chart; the other tabs are the score history of any questionnaire the
@@ -40,7 +43,11 @@ const RANGES = [7, 30, 90, 0];
 // held — "Колесо баланса" (two wheels overlaid + a per-area было -> стало). No
 // clinical interpretation beyond the band label the patient already saw.
 export default function ProgressChart() {
-  const [days, setDays] = useState(30);
+  // undefined = localStorage not read yet; null = no manual choice (auto)
+  const [pref, setPref] = useState<number | null | undefined>(undefined);
+  // the period actually shown (echoed by the server, auto or manual)
+  const [days, setDays] = useState<number | null>(null);
+  const tabsRef = useRef<HTMLDivElement>(null);
   const [series, setSeries] = useState<WellbeingPoint[] | null>(null);
   const [questionnaires, setQuestionnaires] = useState<QScoreSeries[]>([]);
   const [connections, setConnections] = useState<Connection[] | null>(null);
@@ -54,12 +61,26 @@ export default function ProgressChart() {
   const [overlay, setOverlay] = useState<string | null>(null);
 
   useEffect(() => {
+    let saved: number | null = null;
+    try {
+      const v = Number(localStorage.getItem(RANGE_KEY));
+      if (localStorage.getItem(RANGE_KEY) != null && RANGES.includes(v)) saved = v;
+    } catch {
+      // storage blocked: auto period every time
+    }
+    setPref(saved);
+  }, []);
+
+  useEffect(() => {
+    if (pref === undefined) return;
     let active = true;
     setSeries(null);
-    fetch(`/api/miniapp/progress?days=${days}`, { headers: miniAppAuthHeaders() })
+    const qs = pref == null ? "" : `?days=${pref}`;
+    fetch(`/api/miniapp/progress${qs}`, { headers: miniAppAuthHeaders() })
       .then((res) => res.json())
       .then((data) => {
         if (!active) return;
+        if (typeof data.days === "number") setDays(data.days);
         setSeries(data.series ?? []);
         setQuestionnaires(data.questionnaires ?? []);
         setConnections(data.connections ?? null);
@@ -75,7 +96,17 @@ export default function ProgressChart() {
     return () => {
       active = false;
     };
-  }, [days]);
+  }, [pref]);
+
+  function chooseRange(r: number) {
+    setDays(r);
+    setPref(r);
+    try {
+      localStorage.setItem(RANGE_KEY, String(r));
+    } catch {
+      // not remembered across visits, still applied now
+    }
+  }
 
   const FIXED_TABS = ["mood", "balance", "baseline"];
   const q = FIXED_TABS.includes(tab) ? null : questionnaires.find((x) => x.code === tab);
@@ -104,6 +135,19 @@ export default function ProgressChart() {
     setOverlay(null);
   }
 
+  // keep the selected chip in view inside the horizontally scrolling row
+  useEffect(() => {
+    const row = tabsRef.current;
+    const chip = row?.querySelector<HTMLElement>(".miniapp-word-chip.active");
+    if (!row || !chip) return;
+    const r = row.getBoundingClientRect();
+    const c = chip.getBoundingClientRect();
+    // 28px: the faded right edge of the row
+    if (c.left < r.left || c.right > r.right - 28) {
+      row.scrollBy({ left: c.left - r.left - 20, behavior: "smooth" });
+    }
+  }, [activeTab]);
+
   // scales available to overlay on the current questionnaire tab
   const otherScales =
     q && unlocks.includes("compare")
@@ -118,10 +162,12 @@ export default function ProgressChart() {
     <div>
       <BackLink />
       <div className="miniapp-card">
-        <h1>Моя динамика</h1>
+        <h1 className="progress-title">Моя динамика</h1>
 
+        {/* One horizontally scrolling row, always above the chart: the control
+            never moves, takes one line however many scales the patient has. */}
         {showChips && (
-          <div className="miniapp-word-grid" style={{ margin: "0 0 12px" }}>
+          <div className="chip-scroll" ref={tabsRef} role="tablist" aria-label="Что показать">
             <button
               type="button"
               className={`miniapp-word-chip ${activeTab === "mood" ? "active" : ""}`}
@@ -162,14 +208,14 @@ export default function ProgressChart() {
 
         {activeTab === "mood" ? (
           <>
-            <ChartGuide />
-            <div className="miniapp-word-grid" style={{ margin: "12px 0" }}>
+            <div className="range-seg" role="group" aria-label="Период">
               {RANGES.map((r) => (
                 <button
                   key={r}
                   type="button"
-                  className={`miniapp-word-chip ${days === r ? "active" : ""}`}
-                  onClick={() => setDays(r)}
+                  className={days === r ? "active" : ""}
+                  aria-pressed={days === r}
+                  onClick={() => chooseRange(r)}
                 >
                   {r === 0 ? "Всё время" : `${r} дней`}
                 </button>
@@ -180,6 +226,7 @@ export default function ProgressChart() {
             ) : (
               <WellbeingChart data={series} />
             )}
+            <ChartGuide />
 
             {connections && connections.length > 0 && (
               <div className="connections-block">
@@ -303,7 +350,7 @@ function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
         />
         <Tooltip formatter={(v: number) => `${Math.round(v)}%`} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line
+        <Line isAnimationActive={false}
           type="monotone"
           dataKey="a"
           name={a.label}
@@ -312,7 +359,7 @@ function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
           dot={{ r: 3 }}
           connectNulls
         />
-        <Line
+        <Line isAnimationActive={false}
           type="monotone"
           dataKey="b"
           name={b.label}
@@ -389,9 +436,9 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
           <PolarAngleAxis dataKey="area" fontSize={11} />
           <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
           {multi && (
-            <Radar name={first.date} dataKey="first" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
+            <Radar isAnimationActive={false} name={first.date} dataKey="first" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
           )}
-          <Radar
+          <Radar isAnimationActive={false}
             name={multi ? latest.date : "Сейчас"}
             dataKey="latest"
             stroke="#4f6bfe"
@@ -433,7 +480,7 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
               <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />
               <YAxis domain={[0, 10]} fontSize={12} stroke="#9aa4b2" />
               <Tooltip />
-              <Line
+              <Line isAnimationActive={false}
                 type="monotone"
                 dataKey="avg"
                 name="Среднее"
@@ -473,7 +520,7 @@ function WeekRhythm({ days }: { days: WeekRhythmDay[] }) {
           <XAxis dataKey="label" fontSize={12} stroke="#9aa4b2" />
           <YAxis domain={[0, 100]} ticks={[0, 50, 100]} fontSize={12} stroke="#9aa4b2" width={34} unit="%" />
           <Tooltip formatter={(v: number) => `${Math.round(v)}%`} />
-          <Bar dataKey="moodPct" name="Настроение" fill="#4f6bfe" radius={[4, 4, 0, 0]} />
+          <Bar isAnimationActive={false} dataKey="moodPct" name="Настроение" fill="#4f6bfe" radius={[4, 4, 0, 0]} />
         </BarChart>
       </ResponsiveContainer>
       <p className="hint">

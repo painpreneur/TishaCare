@@ -7,6 +7,9 @@ interface Point {
   score: number;
 }
 
+// No draw-in animation (same as WellbeingChart): the line and its dots only
+// appear when the animation finishes, and a stalled animation frame left the
+// chart showing just the grid.
 export default function QuestionnaireScoreChart({
   data,
   domain,
@@ -30,7 +33,7 @@ export default function QuestionnaireScoreChart({
         {thresholds.map((t) => (
           <ReferenceLine key={t} y={t} stroke="#d8dee6" strokeDasharray="4 4" />
         ))}
-        <Line type="monotone" dataKey="score" name="Балл" stroke={color} strokeWidth={2} dot={{ r: 3 }} />
+        <Line isAnimationActive={false} type="monotone" dataKey="score" name="Балл" stroke={color} strokeWidth={2} dot={{ r: 3 }} />
       </LineChart>
     </ResponsiveContainer>
   );

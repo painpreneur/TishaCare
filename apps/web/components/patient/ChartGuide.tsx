@@ -2,17 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// "Как читать график" for the mood tab of «Моя динамика». Expanded on the
-// first visit, collapsed (one tap to reopen) after that. The disclaimer line
+// "Как читать график" for the mood tab of «Моя динамика», under the chart so
+// the chart itself fits the first screen. Expanded on the first visit,
+// collapsed (one tap to reopen) after that. The disclaimer line
 // stays visible in both states.
 
 const SEEN_KEY = "tc.chartGuide.seen";
 
 const ROWS: { swatch: "line" | "band" | "bar" | "dot"; text: string }[] = [
-  { swatch: "line", text: "Линия — настроение по дням." },
-  { swatch: "band", text: "Полоса вокруг линии — разброс за день, если отмечались несколько раз." },
-  { swatch: "bar", text: "Столбики снизу — часы сна." },
-  { swatch: "dot", text: "Точки — приём препаратов: зелёная приняты, жёлтая частично, пустая пропуск." },
+  { swatch: "line", text: "Линия: настроение по дням." },
+  { swatch: "band", text: "Полоса вокруг линии: разброс за день, если отмечались несколько раз." },
+  { swatch: "bar", text: "Столбики снизу: часы сна." },
+  { swatch: "dot", text: "Точки: приём препаратов (зелёная: приняты, жёлтая: частично, пустая: пропуск)." },
 ];
 
 export default function ChartGuide() {

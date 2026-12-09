@@ -348,7 +348,83 @@ a {
   margin-top: 4px;
 }
 
-/* «Как читать график» on the mood tab of Моя динамика */
+/* «Моя динамика»: chart picker as one horizontally scrolling chip row and the
+   period as a compact segmented control, so the chart fits the first screen. */
+
+.progress-title {
+  margin-bottom: 10px;
+}
+
+.chip-scroll {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  margin: 0 -20px 10px;
+  padding: 0 20px 2px;
+  scroll-padding: 0 20px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  /* fade at the right edge hints that the row scrolls */
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.chip-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.chip-scroll .miniapp-word-chip {
+  flex: none;
+  white-space: nowrap;
+}
+
+.range-seg {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  background: #f1f3f6;
+  margin: 0 0 8px;
+}
+
+.range-seg button {
+  flex: 1;
+  min-height: 34px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: #465063;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.range-seg button.active {
+  background: #fff;
+  color: #1c2530;
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(28, 37, 48, 0.12);
+}
+
+/* Narrow phones: four labels stay in one row (no wrap) down to 320px */
+@media (max-width: 379px) {
+  .range-seg {
+    gap: 0;
+  }
+
+  .range-seg button {
+    min-width: 0;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 339px) {
+  .range-seg button {
+    font-size: 11px;
+  }
+}
+
+/* «Как читать график» on the mood tab of Моя динамика, under the chart */
 
 .chart-guide {
   border: 1px solid #eef1f4;
@@ -356,6 +432,7 @@ a {
   padding: 10px 12px;
   margin-bottom: 4px;
   background: #fbfcfd;
+  margin-top: 12px;
 }
 
 .chart-guide-toggle {

@@ -1153,6 +1153,11 @@ table.responses td {
   display: block;
 }
 
+.mood-inline-face {
+  display: inline-block;
+  vertical-align: -4px;
+}
+
 .mood-dot.active {
   border-color: #4f6bfe;
   background: #eef1ff;

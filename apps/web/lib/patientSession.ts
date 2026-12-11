@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@tishacare/db";
@@ -25,8 +26,9 @@ export async function createPatientSession(patientId: string) {
  * Resolves the request's patient session cookie to a Patient, or null. An
  * expired session is deleted in passing. This is the real auth gate for the
  * /app web portal; middleware only does a cheap "is a cookie present" redirect.
+ * Cached per request, so the portal layout and page share one lookup.
  */
-export async function getCurrentPatient() {
+export const getCurrentPatient = cache(async function getCurrentPatient() {
   const token = cookies().get(PATIENT_SESSION_COOKIE)?.value;
   if (!token) return null;
 
@@ -42,7 +44,7 @@ export async function getCurrentPatient() {
   }
 
   return session.patient;
-}
+});
 
 /** Revokes one patient session (logout). No-op if the token is missing or unknown. */
 export async function destroyPatientSession(token: string | undefined) {

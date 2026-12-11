@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
-import { usePatientBasePath } from "@/lib/patientPortal";
+import { usePatientBasePath, usePatientHomeHref } from "@/lib/patientPortal";
 import BackLink from "@/components/miniapp/BackLink";
 import {
   MOOD_SCALE,
@@ -53,6 +54,8 @@ export default function CheckinForm() {
   const base = usePatientBasePath();
   const [mode, setMode] = useState<Mode>("moment");
   const [stepIdx, setStepIdx] = useState(0);
+  const router = useRouter();
+  const homeHref = usePatientHomeHref();
   const [dir, setDir] = useState<1 | -1>(1);
   const [saved, setSaved] = useState(false);
 
@@ -102,6 +105,12 @@ export default function CheckinForm() {
   }
 
   function go(delta: 1 | -1) {
+    // «Назад» on the first step leaves the check-in, like the edge swipe.
+    if (delta === -1 && stepIdx === 0) {
+      if (window.history.length > 1) router.back();
+      else router.push(homeHref);
+      return;
+    }
     if (delta === 1) {
       if (step === "mood" && mood === null) {
         setError("Выберите настроение");
@@ -326,7 +335,6 @@ export default function CheckinForm() {
                   type="button"
                   className="link-btn"
                   onClick={() => go(-1)}
-                  disabled={stepIdx === 0}
                 >
                   ← Назад
                 </button>

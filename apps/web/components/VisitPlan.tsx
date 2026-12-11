@@ -56,8 +56,9 @@ function suggestions(overview: VisitOverview, ws: VisitWorkspace, today: string)
   if (overview.sleep.value !== null && overview.sleep.value < 6.5) {
     out.push({ t: tpl("sleep"), why: `сон в среднем ${fmtNum(overview.sleep.value)} ч` });
   }
-  if (overview.days > 0 && overview.checkinDays / overview.days < 0.5) {
-    out.push({ t: tpl("mood"), why: `отметки только ${overview.checkinDays} из ${overview.days} дн.` });
+  const total = overview.calendarDays ?? overview.days;
+  if (total > 0 && overview.checkinDays / total < 0.5) {
+    out.push({ t: tpl("mood"), why: `отметки только ${overview.checkinDays} из ${total} дн.` });
   }
   const have = new Set(ws.plan.items.map((i) => i.id));
   return out.filter((s) => !have.has(`t:${s.t.key}`));

@@ -1,4 +1,4 @@
-import { prisma, parseStateTags, STATE_TAGS } from "@tishacare/db";
+import { prisma, parseStateTags, STATE_TAGS, WELLBEING_TAG_IDS } from "@tishacare/db";
 import { parseEmotions } from "@/lib/thoughts";
 import { fmtMood, fmtNum } from "@/lib/visit";
 import { parseComplaints, type ComplaintBase } from "@/lib/visitComplaints";
@@ -98,7 +98,7 @@ export async function loadComplaintBase(patientId: string, encounterId: string, 
 
   const tagCount = new Map<string, number>();
   for (const c of now) for (const t of parseStateTags(c.stateTags)) tagCount.set(t, (tagCount.get(t) ?? 0) + 1);
-  const tagFreq = STATE_TAGS.filter((t) => t.id !== "calm" && tagCount.get(t.id))
+  const tagFreq = STATE_TAGS.filter((t) => !WELLBEING_TAG_IDS.includes(t.id) && tagCount.get(t.id))
     .map((t) => ({ label: t.label.toLowerCase(), n: tagCount.get(t.id)! }))
     .sort((a, b) => b.n - a.n)
     .slice(0, 6);
@@ -112,7 +112,7 @@ export async function loadComplaintBase(patientId: string, encounterId: string, 
   const join = (...parts: string[]) => parts.filter(Boolean).join(", ");
 
   const fearThoughts = thoughts.filter((t) => parseEmotions(t.emotions).some((e) => e === "anxiety" || e === "fear")).length;
-  evidence["Тревога"] = join(tagLine("anxious", "Тревожно"), fearThoughts ? `тревога или страх ${inN(fearThoughts, "записи", "записях")} дневника мыслей` : "");
+  evidence["Тревога"] = join(tagLine("anxious", "Тревожно"), tagLine("tense", "Напряжённо"), fearThoughts ? `тревога или страх ${inN(fearThoughts, "записи", "записях")} дневника мыслей` : "");
   evidence["Раздражительность"] = join(
     tagLine("irritable", "Раздражённо"),
     tagLine("restless", "На взводе"),
@@ -120,6 +120,10 @@ export async function loadComplaintBase(patientId: string, encounterId: string, 
   const moods = now.map((c) => c.mood);
   evidence["Колебания настроения"] = join(
     tagLine("mixed", "«Качает»"),
+    tagLine("activated", "Разогнан(а)"),
+    tagLine("racing", "Мысли скачут"),
+    tagLine("agitated", "Не сидится"),
+    tagLine("grandiose", "Всё по плечу"),
     moods.length >= 3 && Math.max(...moods) - Math.min(...moods) >= 3
       ? `настроение от ${fmtMood(Math.min(...moods))} до ${fmtMood(Math.max(...moods))}`.replace(/,0/g, "")
       : "",
@@ -129,6 +133,11 @@ export async function loadComplaintBase(patientId: string, encounterId: string, 
   evidence["Сниженное настроение"] = join(
     moodNow !== null ? `настроение в среднем ${fmtMood(moodNow)}${moodPrev !== null ? `, было ${fmtMood(moodPrev)}` : ""}` : "",
     tagLine("empty", "Пусто"),
+    tagLine("gloomy", "Тоскливо"),
+    tagLine("sad", "Грустно"),
+    tagLine("hopeless", "Безнадёжно"),
+    tagLine("guilt", "Виню себя"),
+    tagLine("apathetic", "Апатично"),
   );
   const energies = now.map((c) => c.energyLevel).filter((v): v is number => v != null);
   const lowEnergy = energies.filter((v) => v <= 2).length;
@@ -136,7 +145,7 @@ export async function loadComplaintBase(patientId: string, encounterId: string, 
     lowEnergy ? `энергия 1 или 2 из 5 ${inN(lowEnergy, "отметке", "отметках")} из ${energies.length}` : "",
     tagLine("slowed", "Заторможенно"),
   );
-  evidence["Снижение концентрации"] = tagLine("foggy", "Туман в голове");
+  evidence["Снижение концентрации"] = join(tagLine("foggy", "Туман в голове"), tagLine("distracted", "Рассеянно"));
 
   const sleepAvg = avg(sleepNow.map((s) => s.hours));
   const sleepPrevAvg = avg(sleepPrev.map((s) => s.hours));

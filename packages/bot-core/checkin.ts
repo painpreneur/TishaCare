@@ -6,6 +6,7 @@ import {
   MOOD_SCALE,
   MOOD_EMOJI,
   STATE_TAGS,
+  stateTagsForMood,
   MEDS_OPTIONS,
   MEDS_LABEL,
   NOTE_MAX_LENGTH,
@@ -35,6 +36,26 @@ const TAG_CODE: Record<string, string> = {
   irritable: "r",
   foggy: "f",
   mixed: "m",
+  gloomy: "g",
+  hopeless: "h",
+  guilt: "w",
+  sad: "d",
+  apathetic: "a",
+  lonely: "l",
+  bored: "b",
+  indifferent: "i",
+  tense: "t",
+  distracted: "z",
+  content: "o",
+  cheerful: "k",
+  confident: "u",
+  interested: "n",
+  joyful: "j",
+  inspired: "y",
+  ideas: "q",
+  racing: "1",
+  agitated: "2",
+  grandiose: "3",
 };
 const CODE_TAG: Record<string, string> = Object.fromEntries(
   Object.entries(TAG_CODE).map(([id, code]) => [code, id]),
@@ -105,9 +126,10 @@ function moodKeyboard(mode: Mode) {
 
 function tagKeyboard(mood: number, sel: string) {
   const rows: InlineKeyboardButton[][] = [];
-  for (let i = 0; i < STATE_TAGS.length; i += 2) {
+  const tags = stateTagsForMood(mood);
+  for (let i = 0; i < tags.length; i += 2) {
     rows.push(
-      STATE_TAGS.slice(i, i + 2).map((t) => {
+      tags.slice(i, i + 2).map((t) => {
         const code = TAG_CODE[t.id];
         const on = sel !== "-" && sel.includes(code);
         return Markup.button.callback(`${on ? "☑ " : ""}${t.label}`, `ci:tag:${mood}:${sel}:${code}`);
@@ -250,7 +272,7 @@ export function registerCheckinWizard(bot: Telegraf) {
   });
 
   // moment: toggle a tag
-  bot.action(/^ci:tag:(-?[0-2]):([a-z-]+):([a-z])$/, async (ctx) => {
+  bot.action(/^ci:tag:(-?[0-2]):([a-z0-9-]+):([a-z0-9])$/, async (ctx) => {
     await ctx.answerCbQuery();
     const mood = Number(ctx.match[1]);
     const sel = toggleCode(ctx.match[2], ctx.match[3]);
@@ -258,7 +280,7 @@ export function registerCheckinWizard(bot: Telegraf) {
   });
 
   // moment: tags done -> ask energy
-  bot.action(/^ci:tagok:(-?[0-2]):([a-z-]+)$/, async (ctx) => {
+  bot.action(/^ci:tagok:(-?[0-2]):([a-z0-9-]+)$/, async (ctx) => {
     await ctx.answerCbQuery();
     const mood = Number(ctx.match[1]);
     const sel = ctx.match[2];
@@ -266,7 +288,7 @@ export function registerCheckinWizard(bot: Telegraf) {
   });
 
   // moment: energy picked -> SAVE
-  bot.action(/^ci:en:(-?[0-2]):([a-z-]+):([0-5])$/, async (ctx) => {
+  bot.action(/^ci:en:(-?[0-2]):([a-z0-9-]+):([0-5])$/, async (ctx) => {
     await ctx.answerCbQuery();
     const { patient } = await loadConsentedPatient(ctx);
     if (!patient) return ctx.editMessageText("Откройте приложение, чтобы отметиться.");

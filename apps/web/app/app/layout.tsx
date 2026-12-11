@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
   },
   icons: {
-    apple: [{ url: "/pwa/icon-180.png", sizes: "180x180" }],
+    apple: [{ url: "/pwa/tisha-180.png", sizes: "180x180" }],
   },
 };
 

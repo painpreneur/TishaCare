@@ -1,3 +1,4 @@
+import VisitMoodTiles from "@/components/VisitMoodTiles";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@tishacare/db";
@@ -142,21 +143,11 @@ export default async function EncounterRecordPage({
                 {fmtDate(snap.periodFrom)} → {fmtDate(snap.periodTo)} · {snap.days} дн.
               </p>
               <div className="visit-tiles small">
-                <div className="visit-tile">
-                  <span className="visit-label">Настроение</span>
-                  <strong>{fmtMood(snap.mood.value)}</strong>
-                  <span className="visit-muted">{snap.mood.prev === null ? "" : `было ${fmtMood(snap.mood.prev)}`}</span>
-                </div>
+                <VisitMoodTiles overview={snap} />
                 <div className="visit-tile">
                   <span className="visit-label">Сон</span>
                   <strong>{snap.sleep.value === null ? "нет данных" : `${fmtNum(snap.sleep.value)} ч`}</strong>
                   <span className="visit-muted">{snap.sleep.prev === null ? "" : `было ${fmtNum(snap.sleep.prev)} ч`}</span>
-                </div>
-                <div className="visit-tile">
-                  <span className="visit-label">Дни с отметками</span>
-                  <strong>
-                    {snap.checkinDays} из {snap.days}
-                  </strong>
                 </div>
               </div>
             </div>

@@ -1,5 +1,6 @@
 "use client";
 
+import VisitMoodTiles from "@/components/VisitMoodTiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -142,6 +143,15 @@ export default function VisitMode(props: Props) {
   // ── updates ─────────────────────────────────────────────────────────────
   const setField = (f: keyof VisitFields) => (e: React.ChangeEvent<HTMLTextAreaElement>) =>
     setFields((prev) => ({ ...prev, [f]: e.target.value }));
+  // Leaving «Обзор» for another section counts as having looked at it: it has
+  // nothing to fill in, so the doctor shouldn't have to press «Просмотрено».
+  // Other sections need real work and keep their manual «готов».
+  const goToSection = (id: VisitSectionId) => {
+    if (section === "overview" && id !== "overview") {
+      setWs((w) => (w.ready.includes("overview") ? w : { ...w, ready: [...w.ready, "overview"] }));
+    }
+    setSection(id);
+  };
   const toggleReady = (id: VisitSectionId) =>
     setWs((w) => ({ ...w, ready: w.ready.includes(id) ? w.ready.filter((x) => x !== id) : [...w.ready, id] }));
   const ackFlag = (key: string, a: FlagAck) =>
@@ -258,7 +268,7 @@ export default function VisitMode(props: Props) {
             Вернуться к разделам
           </button>
         )}
-        <button type="button" className="link-btn danger" onClick={abort}>
+        <button type="button" className="visit-btn visit-btn-danger" onClick={abort}>
           Прервать приём
         </button>
       </header>
@@ -274,7 +284,7 @@ export default function VisitMode(props: Props) {
                   type="button"
                   className={`visit-tab${section === s.id ? " active" : ""}`}
                   aria-current={section === s.id ? "step" : undefined}
-                  onClick={() => setSection(s.id)}
+                  onClick={() => goToSection(s.id)}
                 >
                   <span className={`visit-tab-mark${ready ? " ready" : ""}`}>{ready ? "✓" : i + 1}</span>
                   <span className="visit-tab-label">{s.label}</span>
@@ -676,27 +686,14 @@ function OverviewSection({
         {overview.days} дн. Эти данные сохранятся в карточке приёма такими, какими вы их видели.
       </p>
       <div className="visit-tiles">
-        <div className="visit-tile">
-          <span className="visit-label">Настроение, среднее</span>
-          <strong>{fmtMood(overview.mood.value)}</strong>
-          <span className="visit-muted">шкала от −2 до +2 · {was(overview.mood.prev, fmtMood)}</span>
-        </div>
+        <VisitMoodTiles overview={overview} />
         <div className="visit-tile">
           <span className="visit-label">Сон, среднее</span>
           <strong>{overview.sleep.value === null ? "нет данных" : `${fmtNum(overview.sleep.value)} ч`}</strong>
           <span className="visit-muted">{was(overview.sleep.prev, (v) => `${fmtNum(v)} ч`)}</span>
         </div>
-        <div className="visit-tile">
-          <span className="visit-label">Дни с отметками</span>
-          <strong>
-            {overview.checkinDays} из {overview.days}
-          </strong>
-          <span className="visit-muted">
-            {overview.days ? `${Math.round((overview.checkinDays / overview.days) * 100)}%` : ""}
-          </span>
-        </div>
       </div>
-      {overview.weeklyMood.some((v) => v !== null) && (
+      {!overview.moodDays?.strip && overview.weeklyMood.some((v) => v !== null) && (
         <div>
           <span className="visit-label">Настроение по неделям</span>
           <div className="visit-bars" role="img" aria-label="Среднее настроение по неделям">

@@ -16,6 +16,27 @@ function avg(nums: number[]): number | null {
   return nums.length ? nums.reduce((a, b) => a + b, 0) / nums.length : null;
 }
 
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+/** Mean mood per calendar day (UTC date, as checkinDays counts), oldest first. */
+function dailyMood(rows: { date: Date; mood: number }[]): Map<string, number> {
+  const by = new Map<string, number[]>();
+  for (const r of rows) {
+    const k = dayKey(r.date);
+    by.set(k, [...(by.get(k) ?? []), r.mood]);
+  }
+  return new Map([...by.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, avg(v)!]));
+}
+
+/** Mean absolute change between successive recorded days; null under 3 days. */
+function swing(daily: Map<string, number>): number | null {
+  const v = [...daily.values()];
+  if (v.length < 3) return null;
+  let sum = 0;
+  for (let i = 1; i < v.length; i++) sum += Math.abs(v[i] - v[i - 1]);
+  return Math.round((sum / (v.length - 1)) * 100) / 100;
+}
+
 export async function buildVisitOverview(patientId: string, until: Date): Promise<VisitOverview | null> {
   const lastDone = await prisma.encounter.findFirst({
     where: { patientId, status: "done", date: { lt: until } },
@@ -58,7 +79,26 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
   const moodPrev = patient.checkIns.filter((c) => inPrev(c.date)).map((c) => c.mood);
   const sleepNow = patient.sleepEntries.filter((s) => inPeriod(s.date)).map((s) => s.hours);
   const sleepPrev = patient.sleepEntries.filter((s) => inPrev(s.date)).map((s) => s.hours);
-  const checkinDays = new Set(patient.checkIns.filter((c) => inPeriod(c.date)).map((c) => c.date.toISOString().slice(0, 10))).size;
+  const checkinDays = new Set(patient.checkIns.filter((c) => inPeriod(c.date)).map((c) => dayKey(c.date))).size;
+  // Calendar days the period touches, counted the way checkinDays is (UTC
+  // dates, both ends included), so "дни с отметками" can't exceed it.
+  const calendarDays = Math.round((Date.parse(dayKey(until)) - Date.parse(dayKey(from))) / DAY) + 1;
+
+  const dailyNow = dailyMood(patient.checkIns.filter((c) => inPeriod(c.date)));
+  const dailyPrev = dailyMood(patient.checkIns.filter((c) => inPrev(c.date)));
+  const dayVals = [...dailyNow.values()];
+  const moodDays = {
+    low: dayVals.filter((v) => v <= -0.5).length,
+    mid: dayVals.filter((v) => v > -0.5 && v < 0.5).length,
+    high: dayVals.filter((v) => v >= 0.5).length,
+    strip:
+      calendarDays <= 60
+        ? Array.from({ length: calendarDays }, (_, i) => {
+            const v = dailyNow.get(dayKey(new Date(Date.parse(dayKey(from)) + i * DAY)));
+            return v === undefined ? null : Math.round(v * 100) / 100;
+          })
+        : null,
+  };
 
   const weeks = Math.min(12, Math.max(1, Math.ceil(span / (7 * DAY))));
   const weekLen = span / weeks;
@@ -129,7 +169,7 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     where: { patientId, status: "open", encounter: { status: "done", date: { lt: until } } },
     orderBy: { createdAt: "asc" },
   });
-  const days = Math.max(1, Math.round(span / DAY));
+  const days = calendarDays;
   const sleepDays = new Set(patient.sleepEntries.filter((e) => inPeriod(e.date)).map((e) => e.date.toISOString().slice(0, 10))).size;
   const ddmm = (d: Date) => d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
   const prevPlan: PrevPlanItem[] = openPlan.map((i) => {
@@ -164,10 +204,13 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     periodFrom: from.toISOString(),
     periodTo: until.toISOString(),
     days: Math.round(span / DAY),
+    calendarDays,
     sinceLastVisit,
     mood: { value: avg(moodNow), prev: avg(moodPrev), n: moodNow.length },
     sleep: { value: avg(sleepNow), prev: avg(sleepPrev), n: sleepNow.length },
     checkinDays,
+    moodDays,
+    moodSwing: { value: swing(dailyNow), prev: swing(dailyPrev) },
     weeklyMood,
     meds,
     scales,

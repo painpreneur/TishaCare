@@ -2860,6 +2860,8 @@ table.responses td {
 .visit-btn:disabled { opacity: .5; cursor: default; }
 .visit-btn-primary { background: #4f6bfe; border-color: #4f6bfe; color: #fff; }
 .visit-btn-primary:hover { background: #3d57e0; }
+.visit-btn-danger { background: #fbeceb; border-color: #fbeceb; color: #b3362f; }
+.visit-btn-danger:hover { background: #f6dcda; }
 .visit-btn-done { background: #e5f6ea; border-color: #9fd8b0; color: #1f7a3d; }
 .visit-body { flex: 1; display: flex; flex-wrap: wrap; gap: 20px; padding: 20px 24px; align-items: flex-start; max-width: 1440px; width: 100%; box-sizing: border-box; margin: 0 auto; }
 .visit-nav { flex: 1 1 220px; max-width: 270px; background: #fff; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 1px 3px rgba(20,30,50,.06); }
@@ -2902,6 +2904,19 @@ table.responses td {
 .visit-bars { display: flex; align-items: flex-end; gap: 6px; height: 90px; border-bottom: 1px solid #e2e6ec; margin-top: 8px; }
 .visit-bar { flex: 1; background: #b9c6ff; border-radius: 4px 4px 0 0; }
 .visit-bar.low { background: #ecca9c; }
+.visit-tile--wide { grid-column: span 2; }
+@media (max-width: 520px) { .visit-tile--wide { grid-column: auto; } }
+.visit-zones { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 20px; }
+.visit-zone { padding: 0 8px; border-radius: 6px; }
+.visit-zones .visit-zone--low { background: #fbeedd; color: #8a5a17; }
+.visit-zones .visit-zone--mid { background: #eef1f5; color: #465063; }
+.visit-zones .visit-zone--high { background: #e8edff; color: #3a4fc4; }
+.visit-strip { display: flex; gap: 3px; height: 22px; margin-top: 6px; }
+.visit-strip__day { flex: 1; min-width: 4px; border-radius: 3px; }
+.visit-strip__day.visit-zone--low { background: #ecca9c; }
+.visit-strip__day.visit-zone--mid { background: #d5dbe3; }
+.visit-strip__day.visit-zone--high { background: #b9c6ff; }
+.visit-strip__day.is-empty { background: transparent; border: 1px dashed #d5dbe3; }
 .visit-bars-axis { display: flex; justify-content: space-between; margin-top: 4px; }
 .visit-meds { margin: 6px 0 0; padding-left: 18px; font-size: 14px; line-height: 1.6; }
 .visit-diag { display: flex; flex-direction: column; gap: 4px; font-size: 15px; }

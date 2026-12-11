@@ -270,6 +270,20 @@ export interface VisitOverview {
   mood: VisitStat; // check-in mood, −2…+2
   sleep: VisitStat; // hours
   checkinDays: number;
+  /** calendar days the period touches (both ends), the "из N" for checkinDays; absent in older snapshots */
+  calendarDays?: number;
+  /**
+   * Days by mood zone (a day's check-ins averaged): плохо ≤ −0.5 < нормально
+   * < +0.5 ≤ хорошо, plus the per-day series for the strip (null = no check-in;
+   * omitted past 60 days). Absent in snapshots frozen before it existed.
+   */
+  moodDays?: { low: number; mid: number; high: number; strip: (number | null)[] | null };
+  /**
+   * Mood swings: mean absolute change between successive recorded days, same
+   * for the previous period. null when fewer than 3 recorded days. Absent in
+   * older snapshots.
+   */
+  moodSwing?: { value: number | null; prev: number | null };
   /** weekly mood averages across the period, oldest first (null = no data) */
   weeklyMood: (number | null)[];
   meds: {

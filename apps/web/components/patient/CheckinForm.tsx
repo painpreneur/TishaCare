@@ -9,7 +9,8 @@ import BackLink from "@/components/miniapp/BackLink";
 import {
   MOOD_SCALE,
   MOOD_EMOJI,
-  STATE_TAGS,
+  MOOD_STATE_TAGS,
+  stateTagsForMood,
   MEDS_OPTIONS,
   MEDS_LABEL,
   NOTE_MAX_LENGTH,
@@ -263,6 +264,10 @@ export default function CheckinForm() {
                         aria-label={String(m.value)}
                         onClick={() => {
                           setMood(m.value);
+                          // Chips depend on the mood: keep only picks that
+                          // the new mood's set still offers.
+                          const allowed = MOOD_STATE_TAGS[m.value] ?? [];
+                          setTags((cur) => cur.filter((t) => allowed.includes(t)));
                           setError(null);
                         }}
                       >
@@ -277,7 +282,7 @@ export default function CheckinForm() {
                 <>
                   <p className="hint" style={{ marginTop: 0 }}>Необязательно. Можно несколько.</p>
                   <div className="miniapp-word-grid">
-                    {STATE_TAGS.map((t) => (
+                    {stateTagsForMood(mood).map((t) => (
                       <button
                         key={t.id}
                         type="button"

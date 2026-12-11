@@ -8,7 +8,6 @@ import { usePatientBasePath, usePatientHomeHref } from "@/lib/patientPortal";
 import BackLink from "@/components/miniapp/BackLink";
 import {
   MOOD_SCALE,
-  MOOD_EMOJI,
   MOOD_STATE_TAGS,
   stateTagsForMood,
   MEDS_OPTIONS,
@@ -170,7 +169,6 @@ export default function CheckinForm() {
   }
 
   const recap = [
-    mood !== null ? MOOD_EMOJI[mood] : null,
     tags.length ? stateTagLabels(tags).join(", ") : null,
     energyLevel ? `энергия ${energyLevel}/5` : null,
     sleepHours ? `сон ${sleepHours.replace(",", ".")} ч` : null,
@@ -220,7 +218,13 @@ export default function CheckinForm() {
               </svg>
             </div>
             <h1>Готово, я записал ваши ответы</h1>
-            {recap && <p className="checkin-done-recap">{recap}</p>}
+            {(mood !== null || recap) && (
+              <p className="checkin-done-recap">
+                {mood !== null && <MoodFace value={mood} size={20} className="mood-inline-face" />}
+                {mood !== null && recap ? " " : null}
+                {recap}
+              </p>
+            )}
             {mood !== null && mood <= -1 && (
               <p className="checkin-done-safety">
                 Если сейчас тяжело, можно открыть{" "}
@@ -271,7 +275,7 @@ export default function CheckinForm() {
                           setError(null);
                         }}
                       >
-                        {m.emoji}
+                        <MoodFace value={m.value} size={36} className="mood-dot-face" />
                       </button>
                     ))}
                   </div>
@@ -371,7 +375,7 @@ export default function CheckinForm() {
                       {new Date(c.date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                     </span>
                     <span>
-                      {MOOD_EMOJI[c.mood] ?? c.mood}
+                      <MoodFace value={c.mood} size={18} className="mood-inline-face" />
                       {parseStateTags(c.stateTags).length > 0 && (
                         <span className="checkin-today-tags">
                           {" "}
@@ -410,7 +414,7 @@ export default function CheckinForm() {
                       {new Date(c.date).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}
                     </span>
                   </td>
-                  <td>{MOOD_EMOJI[c.mood] ?? c.mood}</td>
+                  <td><MoodFace value={c.mood} size={20} className="mood-inline-face" /></td>
                   <td>{c.sleepHours != null ? `${c.sleepHours.toFixed(1)} ч` : "·"}</td>
                   <td>{c.medsStatus ? MEDS_LABEL[c.medsStatus as MedsStatus] : "·"}</td>
                 </tr>

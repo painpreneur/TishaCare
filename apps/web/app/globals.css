@@ -1142,6 +1142,22 @@ table.responses td {
   transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
 
+.mood-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.mood-dot-face {
+  display: block;
+}
+
+.mood-inline-face {
+  display: inline-block;
+  vertical-align: -4px;
+}
+
 .mood-dot.active {
   border-color: #4f6bfe;
   background: #eef1ff;

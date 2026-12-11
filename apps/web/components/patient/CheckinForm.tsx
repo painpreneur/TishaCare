@@ -271,7 +271,7 @@ export default function CheckinForm() {
                           setError(null);
                         }}
                       >
-                        {m.emoji}
+                        <MoodFace value={m.value} size={36} className="mood-dot-face" />
                       </button>
                     ))}
                   </div>

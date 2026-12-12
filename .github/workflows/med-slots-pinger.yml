@@ -8,7 +8,7 @@ name: Med reminders pinger
 # few minutes late or, under load, be dropped. The handler is idempotent and
 # catches up on the next tick, so a late tick only shifts a reminder.
 #
-# Needs the repository secret CRON_SECRET (the same value as CRON_SECRET in
+# Needs the repository secret CRON_SECRET_1 (the same value as CRON_SECRET in
 # Vercel Production). The response holds counts only, safe for public logs.
 
 on:
@@ -28,11 +28,11 @@ jobs:
     steps:
       - name: Call /api/cron/med-slots
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET_1 }}
           URL: https://mindsteady.vercel.app/api/cron/med-slots
         run: |
           if [ -z "$CRON_SECRET" ]; then
-            echo "::error::Repository secret CRON_SECRET is not set"
+            echo "::error::Repository secret CRON_SECRET_1 is not set"
             exit 1
           fi
           # --fail-with-body: a non-2xx answer fails the run (and GitHub emails

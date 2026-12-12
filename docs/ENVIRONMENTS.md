@@ -56,7 +56,7 @@ Vercel Hobby запускает cron раз в сутки, а напоминан
 - URL: `https://mindsteady.vercel.app/api/cron/med-slots`, метод `GET`;
 - расписание: `3-58/5 * * * *` (каждые 5 минут, не на круглых минутах);
 - заголовок `Authorization: Bearer <CRON_SECRET>`, значение берётся из секрета
-  репозитория `CRON_SECRET` (то же, что `CRON_SECRET` в Vercel Production);
+  репозитория `CRON_SECRET_1` (то же значение, что `CRON_SECRET` в Vercel Production);
 - сбой (не 2xx) роняет запуск, GitHub присылает письмо владельцу;
 - ручной запуск: Actions → «Med reminders pinger» → Run workflow.
 

@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
   }
 
   // Med-intake nudges are per dose time now: /api/cron/med-slots.
-  // Titrated doses also switch here, so they follow the plan without the pinger.
+  // Titrated doses also switch here, so they follow the plan without the 5-minute pinger.
   const [checkins, encounters, reengagement, titration] = await Promise.all([
     sendDueCheckinReminders(bot.telegram),
     sendDueEncounterReminders(bot.telegram),

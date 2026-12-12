@@ -3,7 +3,7 @@ import { bot } from "@/lib/bot";
 import { runMedSlots } from "@tishacare/bot-core";
 
 // Per-dose med-intake reminders. Vercel Hobby crons run once a day, so this is
-// hit every 5 minutes by an external pinger (cron-job.org) with the same
+// hit every 5 minutes by a GitHub Actions schedule (.github/workflows/med-slots.yml) with the same
 // `Authorization: Bearer $CRON_SECRET` header Vercel Cron uses. Idempotent:
 // a missed or doubled tick only shifts a reminder by one interval.
 export const dynamic = "force-dynamic";

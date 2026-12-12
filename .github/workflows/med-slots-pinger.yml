@@ -1,0 +1,44 @@
+name: Med reminders pinger
+
+# Per-dose medication reminders need /api/cron/med-slots hit every 5 minutes,
+# and Vercel Hobby crons run once a day. This replaces the external pinger
+# (cron-job.org) the docs used to describe.
+#
+# GitHub runs scheduled workflows on a best-effort basis: a tick can start a
+# few minutes late or, under load, be dropped. The handler is idempotent and
+# catches up on the next tick, so a late tick only shifts a reminder.
+#
+# Needs the repository secret CRON_SECRET (the same value as CRON_SECRET in
+# Vercel Production). The response holds counts only, safe for public logs.
+
+on:
+  schedule:
+    # Off the round minutes, which GitHub's scheduler is busiest at.
+    - cron: "3-58/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: med-slots-pinger
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/cron/med-slots
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          URL: https://mindsteady.vercel.app/api/cron/med-slots
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Repository secret CRON_SECRET is not set"
+            exit 1
+          fi
+          # --fail-with-body: a non-2xx answer fails the run (and GitHub emails
+          # the repo owner), so a broken pinger doesn't go unnoticed.
+          curl --silent --show-error --fail-with-body --max-time 60 \
+            --retry 2 --retry-delay 10 --retry-all-errors \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$URL"
+          echo

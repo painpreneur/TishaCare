@@ -19,7 +19,7 @@ import {
 } from "@/lib/checkin";
 import MoodFace from "./checkin/MoodFace";
 import EnergyMeter from "./checkin/EnergyMeter";
-import SleepStepper from "./checkin/SleepStepper";
+import SleepStepper, { SLEEP_UNKNOWN, sleepHoursValue } from "./checkin/SleepStepper";
 
 interface CheckIn {
   id: string;
@@ -37,15 +37,28 @@ type Step = "mood" | "tags" | "energy" | "note" | "sleep" | "meds";
 
 const STEPS: Record<Mode, Step[]> = {
   moment: ["mood", "tags", "energy", "note"],
-  day: ["mood", "sleep", "meds"],
+  day: ["mood", "meds"],
 };
+
+// Sleep is asked once a day, at the first chance: recall is best soon after
+// waking, so the day's first check-in (either mode) gets the sleep step, and
+// «Итог дня» keeps it for evening-only patients until sleep is on record.
+// Once a check-in or the sleep diary has today's sleep, it isn't asked again
+// (and a rough answer never sits next to the diary's exact hours).
+function stepsFor(mode: Mode, askSleep: boolean): Step[] {
+  if (!askSleep) return STEPS[mode];
+  return mode === "moment" ? ["mood", "tags", "energy", "sleep", "note"] : ["mood", "sleep", "meds"];
+}
+
+/** Local calendar date, YYYY-MM-DD (the sleep diary stores the waking day this way). */
+const localDay = (d: Date) => d.toLocaleDateString("sv-SE");
 
 const STEP_TITLE: Record<Step, string> = {
   mood: "Как настроение?",
   tags: "Как это ощущается?",
   energy: "Сколько энергии?",
   note: "Что повлияло?",
-  sleep: "Сколько спали этой ночью?",
+  sleep: "Сколько спали этой ночью?", // «Итог дня» says «прошлой ночью», see sleepTitle
   meds: "Приняли лекарства сегодня?",
 };
 
@@ -68,17 +81,33 @@ export default function CheckinForm() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<CheckIn[]>([]);
+  const [sleepDiaryToday, setSleepDiaryToday] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   const touchX = useRef<number | null>(null);
 
   function load() {
-    fetch("/api/miniapp/checkin", { headers: miniAppAuthHeaders() })
-      .then((res) => res.json())
-      .then((data) => setHistory(data.checkIns ?? []));
+    const todayLocal = localDay(new Date());
+    Promise.all([
+      fetch("/api/miniapp/checkin", { headers: miniAppAuthHeaders() })
+        .then((res) => res.json())
+        .then((data) => setHistory(data.checkIns ?? [])),
+      fetch("/api/miniapp/sleep", { headers: miniAppAuthHeaders() })
+        .then((res) => (res.ok ? res.json() : { entries: [] }))
+        .then((data) => setSleepDiaryToday((data.entries ?? []).some((e: { date: string }) => e.date === todayLocal))),
+    ])
+      .catch(() => {})
+      .finally(() => setLoaded(true));
   }
   useEffect(load, []);
 
-  const steps = STEPS[mode];
+  const todayLocal = localDay(new Date());
+  const checkInsToday = history.filter((c) => localDay(new Date(c.date)) === todayLocal);
+  const sleepOnRecord = sleepDiaryToday || checkInsToday.some((c) => c.sleepHours != null);
+  // Until the data is in, leave the sleep step out rather than flash it.
+  const askSleep =
+    loaded && !sleepOnRecord && (mode === "day" || checkInsToday.length === 0);
+  const steps = stepsFor(mode, askSleep);
   const step = steps[stepIdx];
   const isLast = stepIdx === steps.length - 1;
 
@@ -147,10 +176,16 @@ export default function CheckinForm() {
     setError(null);
     const body =
       mode === "moment"
-        ? { mood, stateTags: tags, energyLevel, note }
+        ? {
+            mood,
+            stateTags: tags,
+            energyLevel,
+            note,
+            sleepHours: steps.includes("sleep") ? sleepHoursValue(sleepHours) : null,
+          }
         : {
             mood,
-            sleepHours: sleepHours ? Number(sleepHours.replace(",", ".")) : null,
+            sleepHours: steps.includes("sleep") ? sleepHoursValue(sleepHours) : null,
             medsStatus: meds,
           };
     const res = await fetch("/api/miniapp/checkin", {
@@ -171,7 +206,7 @@ export default function CheckinForm() {
   const recap = [
     tags.length ? stateTagLabels(tags).join(", ") : null,
     energyLevel ? `энергия ${energyLevel}/5` : null,
-    sleepHours ? `сон ${sleepHours.replace(",", ".")} ч` : null,
+    sleepHoursValue(sleepHours) != null ? `сон ${sleepHoursValue(sleepHours)} ч` : sleepHours === SLEEP_UNKNOWN ? "сон: не помню" : null,
     meds ? `лекарства ${MEDS_LABEL[meds]}` : null,
   ]
     .filter(Boolean)
@@ -252,7 +287,7 @@ export default function CheckinForm() {
               onTouchStart={onTouchStart}
               onTouchEnd={onTouchEnd}
             >
-              <h1>{STEP_TITLE[step]}</h1>
+              <h1>{step === "sleep" && mode === "day" ? "Сколько спали прошлой ночью?" : STEP_TITLE[step]}</h1>
 
               {step === "mood" && (
                 <>

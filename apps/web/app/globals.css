@@ -1267,6 +1267,22 @@ table.responses td {
   accent-color: #4f6bfe;
 }
 
+.sleep-stepper.is-unknown .sleep-range {
+  opacity: 0.35;
+}
+
+.sleep-readout-unknown {
+  font-size: 24px;
+  font-weight: 600;
+  color: #9aa4b2;
+}
+
+.sleep-unknown-row {
+  display: flex;
+  justify-content: center;
+  margin-top: 14px;
+}
+
 .checkin-done {
   text-align: center;
   padding: 12px 0 8px;

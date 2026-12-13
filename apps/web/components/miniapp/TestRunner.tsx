@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import { miniAppAuthHeaders, notifyProgress } from "@/lib/miniappClient";
 import { usePatientHomeHref } from "@/lib/patientPortal";
 
 export interface SubtestProps<TResult = any> {
@@ -57,6 +57,7 @@ export default function TestRunner({ testCode, subtests, onFinished }: TestRunne
       });
       if (!res.ok) throw new Error();
       const data = await res.json();
+      notifyProgress();
       onFinished(data.interpretation);
     } catch {
       setError("Не удалось отправить результаты. Проверьте соединение и попробуйте ещё раз.");

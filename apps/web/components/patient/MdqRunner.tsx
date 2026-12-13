@@ -10,7 +10,7 @@ import {
   MDQ_SYMPTOM_QUESTIONS,
   interpretMdq,
 } from "@tishacare/db/client";
-import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
+import { miniAppAuthHeaders, notifyProgress, withDevTelegramIdParam } from "@/lib/miniappClient";
 import { usePatientBasePath } from "@/lib/patientPortal";
 import QuestionFlow from "@/components/miniapp/QuestionFlow";
 import BackLink from "@/components/miniapp/BackLink";
@@ -101,6 +101,7 @@ export default function MdqRunner() {
       }),
     });
     clearDraft();
+    notifyProgress();
     setResult(interpretation);
   }
 

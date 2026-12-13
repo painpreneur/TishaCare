@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
@@ -309,12 +309,14 @@ export default function CheckinForm() {
               {step === "tags" && (
                 <>
                   <p className="hint" style={{ marginTop: 0 }}>Необязательно. Можно несколько.</p>
-                  <div className="miniapp-word-grid">
-                    {stateTagsForMood(mood).map((t) => (
+                  <div className="miniapp-word-grid checkin-tag-grid">
+                    {stateTagsForMood(mood).map((t, i) => (
                       <button
                         key={t.id}
                         type="button"
                         className={`miniapp-word-chip ${tags.includes(t.id) ? "active" : ""}`}
+                        style={{ "--i": i } as CSSProperties}
+                        aria-pressed={tags.includes(t.id)}
                         onClick={() => toggleTag(t.id)}
                       >
                         {t.label}

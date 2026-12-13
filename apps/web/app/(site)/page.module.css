@@ -175,9 +175,11 @@
 }
 
 .brandDot {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
   background: linear-gradient(135deg, var(--brand), #7d92ff);
 }
 

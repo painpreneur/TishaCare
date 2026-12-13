@@ -13,6 +13,20 @@ export const metadata: Metadata = {
 
 const BOT_URL = "https://t.me/tishacarebot";
 
+// Same «t» as app/icon.svg (the favicon), drawn over the gradient square.
+function BrandMark() {
+  return (
+    <span className={styles.brandDot} aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="100%" height="100%">
+        <g fill="none" stroke="#fff" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14.5 7.5V19.5Q14.5 24.5 19.5 24.5H21" />
+          <path d="M10 12.5H20.5" />
+        </g>
+      </svg>
+    </span>
+  );
+}
+
 const USP = [
   {
     icon: "💊",
@@ -71,7 +85,7 @@ export default function LandingPage() {
       <header className={styles.nav}>
         <div className={`${styles.wrap} ${styles.navInner}`}>
           <Link href="/" className={styles.brand}>
-            <span className={styles.brandDot} />
+            <BrandMark />
             TishaCare
           </Link>
           <NavLinks />
@@ -682,7 +696,7 @@ export default function LandingPage() {
         <div className={styles.wrap}>
           <div className={styles.footerInner}>
             <div className={styles.brand}>
-              <span className={styles.brandDot} />
+              <BrandMark />
               TishaCare
             </div>
             <nav className={styles.footerLinks}>

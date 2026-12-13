@@ -1061,6 +1061,7 @@ table.responses td {
 /* Short steps: sit their controls a little below the title, not glued to it,
    without a forced tall gap. */
 .mood-face-wrap,
+.mood-tisha-wrap,
 .checkin-wiz-step .miniapp-word-grid,
 .energy-meter,
 .sleep-stepper {
@@ -1147,6 +1148,151 @@ table.responses td {
 
 .mood-face {
   animation: mood-pop 0.28s ease;
+}
+
+/* Тиша on the mood step: disc in the scale colour, three stacked frames, a
+   word under him. One 6.4s cycle drives all frames with step timing, so a
+   swap is instant (crossfading two poses ghosts): a shows most of the time,
+   c (the small move) for 58..74%, b (blink) flashes over a at 28% and 88%. */
+.mood-tisha-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0 10px;
+}
+
+.mood-tisha-stage {
+  position: relative;
+  width: 170px;
+  height: 176px;
+}
+
+.mood-tisha-disc {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  width: 150px;
+  height: 150px;
+  margin-left: -75px;
+  border-radius: 50%;
+  transition: background-color 0.3s ease;
+}
+
+.mood-tisha {
+  position: absolute;
+  inset: 0;
+  animation: mood-pop 0.28s ease;
+}
+
+.mood-tisha-body {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-origin: 50% 100%;
+  animation: tisha-breathe 3.2s ease-in-out infinite;
+}
+
+.mood-tisha-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+
+.mood-tisha-a {
+  animation: tisha-frame-a 6.4s step-end infinite;
+}
+
+.mood-tisha-c {
+  opacity: 0;
+  animation: tisha-frame-c 6.4s step-end infinite;
+}
+
+.mood-tisha-b {
+  opacity: 0;
+  animation: tisha-frame-b 6.4s step-end infinite;
+}
+
+@keyframes tisha-frame-a {
+  0% {
+    opacity: 1;
+  }
+  58% {
+    opacity: 0;
+  }
+  74% {
+    opacity: 1;
+  }
+}
+
+@keyframes tisha-frame-c {
+  0% {
+    opacity: 0;
+  }
+  58% {
+    opacity: 1;
+  }
+  74% {
+    opacity: 0;
+  }
+}
+
+@keyframes tisha-frame-b {
+  0% {
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  30% {
+    opacity: 0;
+  }
+  88% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 0;
+  }
+}
+
+@keyframes tisha-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.008, 1.015);
+  }
+}
+
+.mood-tisha-word {
+  margin: 8px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  color: #2f3745;
+  min-height: 24px;
+}
+
+.mood-tisha-word.is-empty {
+  font-size: 14px;
+  font-weight: 400;
+  color: #8a94a3;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mood-tisha,
+  .mood-tisha-body,
+  .mood-tisha-a,
+  .mood-tisha-b,
+  .mood-tisha-c {
+    animation: none;
+  }
+
+  .mood-tisha-disc {
+    transition: none;
+  }
 }
 
 @keyframes mood-pop {

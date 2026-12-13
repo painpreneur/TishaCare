@@ -189,12 +189,36 @@
 }
 
 .navLinks a {
+  position: relative;
   color: var(--muted);
   text-decoration: none;
+  transition: color 0.2s ease;
 }
 
 .navLinks a:hover {
   color: var(--ink);
+}
+
+/* Current section: brand colour + underline pinned to the header's edge. */
+.navLinks .navLinkActive {
+  color: var(--brand);
+}
+
+.navLinks a::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -21px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand);
+  transform: scaleX(0);
+  transition: transform 0.2s ease;
+}
+
+.navLinks .navLinkActive::after {
+  transform: scaleX(1);
 }
 
 .navSpacer {

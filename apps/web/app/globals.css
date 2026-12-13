@@ -1295,13 +1295,13 @@ table.responses td {
 .tisha-done {
   position: relative;
   width: 132px;
-  height: 140px;
-  margin: 0 auto 6px;
+  height: 132px;
+  margin: 0 auto -8px;
 }
 
 .tisha-done-hop {
   position: absolute;
-  inset: 0 0 8px;
+  inset: 0;
   transform-origin: 50% 100%;
   animation: tisha-hop 0.9s cubic-bezier(0.3, 0.7, 0.4, 1) both;
 }
@@ -1322,7 +1322,8 @@ table.responses td {
 .tisha-done-shadow {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  /* sits under his feet: the sprite has ~22% empty space below them */
+  bottom: 26px;
   width: 84px;
   height: 12px;
   margin-left: -42px;
@@ -1333,9 +1334,10 @@ table.responses td {
 }
 
 .tisha-done-badge {
+  /* top-left is the one empty corner: head, paws and twig are on the right */
   position: absolute;
-  right: 4px;
-  top: 10px;
+  left: 12px;
+  top: 8px;
   animation: tisha-badge 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) 0.75s both;
 }
 

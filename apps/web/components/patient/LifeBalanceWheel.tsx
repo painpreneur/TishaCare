@@ -15,7 +15,7 @@ import {
   BALANCE_WHEEL_DISCLAIMER,
   interpretBalanceWheel,
 } from "@tishacare/db/client";
-import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import { miniAppAuthHeaders, notifyProgress } from "@/lib/miniappClient";
 import BackLink from "@/components/miniapp/BackLink";
 
 // The wheel is filled fresh every time — sliders start at the neutral middle,
@@ -39,6 +39,7 @@ export default function LifeBalanceWheel() {
     });
     setSaving(false);
     setSaved(true);
+    notifyProgress();
   }
 
   const result = interpretBalanceWheel(values);

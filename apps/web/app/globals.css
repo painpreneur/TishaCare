@@ -2023,47 +2023,6 @@ table.responses td {
   color: #4a5560;
 }
 
-/* Milestone card (one-time, on crossing a "Плотина Тиши" stage) */
-.milestone-card {
-  position: relative;
-  background: #fff;
-  border-radius: 12px;
-  padding: 20px;
-  margin: 0 0 16px;
-  text-align: center;
-  box-shadow: 0 4px 12px rgba(20, 30, 50, 0.06);
-}
-
-.milestone-card img {
-  width: 100%;
-  height: auto;
-  max-width: 200px;
-}
-
-.milestone-card h2 {
-  margin: 8px 0 4px;
-  font-size: 17px;
-}
-
-.milestone-card p {
-  margin: 0;
-  font-size: 14px;
-  color: #4a5560;
-}
-
-.milestone-close {
-  position: absolute;
-  top: 8px;
-  right: 10px;
-  border: none;
-  background: none;
-  font-size: 22px;
-  line-height: 1;
-  color: #8a95a1;
-  cursor: pointer;
-  padding: 4px;
-}
-
 /* Activity summary block (home) */
 .activity-block {
   margin: 0 0 12px;
@@ -2119,39 +2078,7 @@ table.responses td {
   border-top: 1px solid #eef1f4;
 }
 
-/* Unlock card (one-time "Тиша заметил") + "Открытия" list */
-.unlock-card {
-  position: relative;
-  background: #fff;
-  border-radius: 12px;
-  padding: 20px;
-  margin: 0 0 12px;
-  text-align: center;
-  box-shadow: 0 4px 12px rgba(20, 30, 50, 0.06);
-}
-
-.unlock-card img {
-  width: 72px;
-  height: 72px;
-}
-
-.unlock-card-kicker {
-  margin: 6px 0 0;
-  font-size: 12px;
-  color: #8a95a1;
-}
-
-.unlock-card h2 {
-  margin: 2px 0 4px;
-  font-size: 17px;
-}
-
-.unlock-card p {
-  margin: 0;
-  font-size: 14px;
-  color: #4a5560;
-}
-
+/* "Открытия" list */
 .unlocks-section {
   margin: 12px 0 0;
 }
@@ -3397,6 +3324,89 @@ table.responses td {
 .visit-compl-wants .visit-label { color: #3a52d6; }
 .visit-compl-want { font-size: 13px; background: #fff; border: 1px solid #c9d3ff; padding: 4px 10px; border-radius: 12px; }
 .visit-compl-want-text { margin: 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+
+/* Achievement toast: a small dismissible "Тиша заметил" under the top row.
+   The wrapper ignores taps; only the card takes them. Never near the tab bar. */
+.achievement-toast-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: calc(56px + env(safe-area-inset-top));
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  padding: 0 12px;
+  pointer-events: none;
+}
+.achievement-toast {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 456px;
+  padding: 10px 40px 10px 12px;
+  background: #fff;
+  border: 1px solid #e6eaf0;
+  border-radius: 14px;
+  box-shadow: 0 6px 20px rgba(20, 30, 50, 0.14);
+  pointer-events: auto;
+  animation: achievement-in 0.32s ease-out both;
+}
+.achievement-toast img {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.achievement-toast__text {
+  min-width: 0;
+}
+.achievement-toast p {
+  margin: 0;
+}
+.achievement-toast__kicker {
+  font-size: 11px;
+  color: #8a95a1;
+}
+.achievement-toast__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.achievement-toast__copy {
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #4a5560;
+}
+.achievement-toast__close {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  color: #8a95a1;
+  cursor: pointer;
+}
+@keyframes achievement-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .achievement-toast {
+    animation: none;
+  }
+}
 
 /* ── Patient app shell: no home screen, top row + bottom tab bar ─────────── */
 .patient-shell {

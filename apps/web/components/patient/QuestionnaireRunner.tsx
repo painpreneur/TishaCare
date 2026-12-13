@@ -10,7 +10,7 @@ import {
   PHQ9_CODE,
   PHQ9_ITEM9_INDEX,
 } from "@tishacare/db/client";
-import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
+import { miniAppAuthHeaders, notifyProgress, withDevTelegramIdParam } from "@/lib/miniappClient";
 import { usePatientBasePath } from "@/lib/patientPortal";
 import BackLink from "@/components/miniapp/BackLink";
 
@@ -77,6 +77,7 @@ export default function QuestionnaireRunner({ def }: { def: QuestionnaireDef }) 
       body: JSON.stringify({ testCode: def.code, results: next }),
     });
     discardDraft();
+    notifyProgress();
     setResult(scoreSum(next));
     setSubmitting(false);
   }

@@ -29,3 +29,13 @@ export function withDevTelegramIdParam(path: string): string {
   const separator = path.includes("?") ? "&" : "?";
   return `${path}${separator}devTelegramId=${encodeURIComponent(devTelegramId)}`;
 }
+
+/** Fired after a write that can earn an unlock or a dam stage; the patient
+ *  shell listens and re-checks, so the toast shows on whatever screen the
+ *  patient is on. */
+export const PROGRESS_EVENT = "tc:progress";
+
+export function notifyProgress(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(PROGRESS_EVENT));
+}

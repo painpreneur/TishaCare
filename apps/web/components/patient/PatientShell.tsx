@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import { usePatientBasePath } from "@/lib/patientPortal";
+import AchievementToast from "./AchievementToast";
 
 // Patient app chrome shared by /miniapp and /app: there is no home screen.
 // Top row: «План на трудный момент» (left, one tap from any screen, a clinical
@@ -114,6 +115,8 @@ export default function PatientShell({ children }: { children: ReactNode }) {
       </div>
 
       {children}
+
+      <AchievementToast />
 
       {sheetOpen && (
         <div className="patient-sheet-backdrop" onClick={() => setSheetOpen(false)}>

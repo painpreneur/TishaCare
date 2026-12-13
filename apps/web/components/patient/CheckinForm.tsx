@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
+import { miniAppAuthHeaders, notifyProgress, withDevTelegramIdParam } from "@/lib/miniappClient";
 import { usePatientBasePath, usePatientHomeHref } from "@/lib/patientPortal";
 import BackLink from "@/components/miniapp/BackLink";
 import {
@@ -201,6 +201,7 @@ export default function CheckinForm() {
       return;
     }
     setSaved(true);
+    notifyProgress();
     load();
   }
 

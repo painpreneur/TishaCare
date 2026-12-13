@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import styles from "./page.module.css";
 import DemoTabs from "@/components/landing/DemoTabs";
+import NavLinks from "@/components/landing/NavLinks";
 
 export const metadata: Metadata = {
   title: "TishaCare: комплаенс и приверженность лечению между приёмами",
@@ -73,13 +74,7 @@ export default function LandingPage() {
             <span className={styles.brandDot} />
             TishaCare
           </Link>
-          <nav className={styles.navLinks}>
-            <a href="#compliance">Комплаенс</a>
-            <a href="#treatment">Лечение</a>
-            <a href="#motivation">Мотивация</a>
-            <a href="#doctor">Врачу</a>
-            <a href="#faq">Вопросы</a>
-          </nav>
+          <NavLinks />
           <div className={styles.navSpacer} />
           <div className={styles.navActions}>
             <Link href="/login" className={`${styles.btnGhost} ${styles.btnSm}`}>

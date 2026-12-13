@@ -23,7 +23,7 @@ export default function EnergyMeter({
             className={`energy-seg ${filled ? "filled" : ""}`}
             aria-pressed={filled}
             aria-label={`${n} из 5`}
-            style={filled ? { background: COLORS[n - 1] } : undefined}
+            style={filled ? { background: COLORS[n - 1], animationDelay: `${(n - 1) * 45}ms` } : undefined}
             onClick={() => onChange(value === n ? null : n)}
           >
             <span className="energy-seg-num">{n}</span>

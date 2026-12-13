@@ -20,6 +20,7 @@ import {
 import MoodFace from "./checkin/MoodFace";
 import EnergyMeter from "./checkin/EnergyMeter";
 import SleepStepper, { SLEEP_UNKNOWN, sleepHoursValue } from "./checkin/SleepStepper";
+import TishaDone from "./checkin/TishaDone";
 
 interface CheckIn {
   id: string;
@@ -239,19 +240,7 @@ export default function CheckinForm() {
 
         {saved ? (
           <div className="checkin-done">
-            <div className="checkin-done-check" aria-hidden="true">
-              <svg width="56" height="56" viewBox="0 0 56 56">
-                <circle cx="28" cy="28" r="26" fill="#e5f6ea" />
-                <path
-                  d="M17 29 L25 37 L40 20"
-                  stroke="#1f9d4b"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  fill="none"
-                />
-              </svg>
-            </div>
+            <TishaDone />
             <h1>Готово, я записал ваши ответы</h1>
             {(mood !== null || recap) && (
               <p className="checkin-done-recap">

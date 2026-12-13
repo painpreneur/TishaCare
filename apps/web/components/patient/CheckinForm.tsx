@@ -21,6 +21,7 @@ import MoodFace from "./checkin/MoodFace";
 import EnergyMeter from "./checkin/EnergyMeter";
 import SleepStepper, { SLEEP_UNKNOWN, sleepHoursValue } from "./checkin/SleepStepper";
 import TishaDone from "./checkin/TishaDone";
+import MoodTisha, { MOOD_WORD } from "./checkin/MoodTisha";
 
 interface CheckIn {
   id: string;
@@ -281,16 +282,15 @@ export default function CheckinForm() {
 
               {step === "mood" && (
                 <>
-                  <div className="mood-face-wrap">
-                    <MoodFace value={mood ?? 0} />
-                  </div>
+                  <MoodTisha value={mood} />
                   <div className="mood-row">
                     {MOOD_SCALE.map((m) => (
                       <button
                         key={m.value}
                         type="button"
                         className={`mood-dot ${mood === m.value ? "active" : ""}`}
-                        aria-label={String(m.value)}
+                        aria-label={MOOD_WORD[m.value]}
+                        aria-pressed={mood === m.value}
                         onClick={() => {
                           setMood(m.value);
                           // Chips depend on the mood: keep only picks that

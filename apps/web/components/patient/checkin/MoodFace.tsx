@@ -9,7 +9,7 @@
 
 const INK = "#2f3745";
 
-const FILLS: Record<number, string> = {
+export const MOOD_FILLS: Record<number, string> = {
   [-2]: "#aeb9cc",
   [-1]: "#c3cedd",
   0: "#f3dc8a",
@@ -98,7 +98,7 @@ export default function MoodFace({
       aria-hidden="true"
       style={{ overflow: "visible" }}
     >
-      <circle cx="50" cy="50" r="46" style={{ fill: FILLS[v], transition: "fill .25s ease" }} />
+      <circle cx="50" cy="50" r="46" style={{ fill: MOOD_FILLS[v], transition: "fill .25s ease" }} />
       <Features v={v} />
     </svg>
   );

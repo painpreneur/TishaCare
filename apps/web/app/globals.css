@@ -807,6 +807,43 @@ table.responses td {
   color: #fff;
 }
 
+/* Check-in emotions: chips rise in one after another when the step opens and
+   spring when pressed. The spring is a transition on the standalone `scale`
+   property, not a second animation: swapping the animation list on toggle made
+   Chrome replay the entrance (chip blinked out on deselect). */
+.checkin-tag-grid .miniapp-word-chip {
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease,
+    scale 0.28s cubic-bezier(0.3, 1.8, 0.5, 1);
+  animation: tag-in 0.34s cubic-bezier(0.3, 1.3, 0.5, 1) calc(var(--i, 0) * 35ms + 80ms) both;
+}
+
+.checkin-tag-grid .miniapp-word-chip:active {
+  scale: 0.9;
+  transition-duration: 0.08s;
+}
+
+@keyframes tag-in {
+  0% {
+    transform: translateY(10px) scale(0.9);
+    opacity: 0;
+  }
+  100% {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checkin-tag-grid .miniapp-word-chip {
+    animation: none;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+
+  .checkin-tag-grid .miniapp-word-chip:active {
+    scale: 1;
+  }
+}
+
 .miniapp-schulte-grid {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

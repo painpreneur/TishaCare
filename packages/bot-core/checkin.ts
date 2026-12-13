@@ -83,6 +83,7 @@ const SLEEP_HOURS: { label: string; h: number }[] = [
 
 const NOTE_PROMPT = "Напишите заметку к отметке одним сообщением.";
 const CANCEL_BTN = Markup.button.callback("✕ Отмена", "ci:x");
+const backBtn = (data: string) => Markup.button.callback("← Назад", data);
 
 function decodeTags(sel: string): string[] {
   if (!sel || sel === "-") return [];
@@ -120,7 +121,7 @@ function modeKeyboard() {
 function moodKeyboard(mode: Mode) {
   return Markup.inlineKeyboard([
     MOOD_SCALE.map((m) => Markup.button.callback(m.emoji, `ci:mood:${mode}:${m.value}`)),
-    [CANCEL_BTN],
+    [backBtn("ci:back:mode"), CANCEL_BTN],
   ]);
 }
 
@@ -140,7 +141,7 @@ function tagKeyboard(mood: number, sel: string) {
     Markup.button.callback("Дальше ➡️", `ci:tagok:${mood}:${sel}`),
     Markup.button.callback("Пропустить ⏭️", `ci:tagok:${mood}:-`),
   ]);
-  rows.push([CANCEL_BTN]);
+  rows.push([backBtn("ci:go:mom"), CANCEL_BTN]);
   return Markup.inlineKeyboard(rows);
 }
 
@@ -148,7 +149,7 @@ function energyKeyboard(mood: number, sel: string) {
   return Markup.inlineKeyboard([
     [1, 2, 3, 4, 5].map((e) => Markup.button.callback(String(e), `ci:en:${mood}:${sel}:${e}`)),
     [Markup.button.callback("Пропустить ⏭️", `ci:en:${mood}:${sel}:0`)],
-    [CANCEL_BTN],
+    [backBtn(`ci:tagback:${mood}:${sel}`), CANCEL_BTN],
   ]);
 }
 
@@ -163,7 +164,7 @@ function sleepKeyboard(mood: number) {
       ),
     );
   }
-  rows.push([CANCEL_BTN]);
+  rows.push([backBtn("ci:go:day"), CANCEL_BTN]);
   return Markup.inlineKeyboard(rows);
 }
 
@@ -171,7 +172,7 @@ function medsKeyboard(mood: number, h: number) {
   return Markup.inlineKeyboard([
     MEDS_OPTIONS.map((o) => Markup.button.callback(o.label, `ci:md:${mood}:${h}:${o.id[0]}`)),
     [Markup.button.callback("Пропустить ⏭️", `ci:md:${mood}:${h}:-`)],
-    [CANCEL_BTN],
+    [backBtn(`ci:mood:day:${mood}`), CANCEL_BTN],
   ]);
 }
 
@@ -277,6 +278,19 @@ export function registerCheckinWizard(bot: Telegraf) {
     const mood = Number(ctx.match[1]);
     const sel = toggleCode(ctx.match[2], ctx.match[3]);
     return ctx.editMessageReplyMarkup(tagKeyboard(mood, sel).reply_markup);
+  });
+
+  // «← Назад» from the mood step -> back to the mode choice
+  bot.action("ci:back:mode", async (ctx) => {
+    await ctx.answerCbQuery();
+    return ctx.editMessageText("Как отметимся?", modeKeyboard());
+  });
+
+  // moment: «← Назад» from energy -> tags, keeping what was picked
+  bot.action(/^ci:tagback:(-?[0-2]):([a-z0-9-]+)$/, async (ctx) => {
+    await ctx.answerCbQuery();
+    const mood = Number(ctx.match[1]);
+    return ctx.editMessageText("Как это ощущается? Можно выбрать несколько.", tagKeyboard(mood, ctx.match[2]));
   });
 
   // moment: tags done -> ask energy

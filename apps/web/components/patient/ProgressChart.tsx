@@ -413,6 +413,39 @@ function BaselineView({ baseline }: { baseline: Baseline }) {
   );
 }
 
+// Axis for runs that may share a day. Points sit at equal steps (x = run
+// index), so the shape of the change reads even across long gaps; each day is
+// labelled once, at its first run, dd.mm unless the runs span years. The
+// tooltip adds the time only when the day had several runs.
+function runAxis(ats: number[]) {
+  const dayKey = (t: number) => new Date(t).toDateString();
+  const perDay = new Map<string, number>();
+  const ticks: number[] = [];
+  ats.forEach((t, i) => {
+    const k = dayKey(t);
+    if (!perDay.has(k)) ticks.push(i);
+    perDay.set(k, (perDay.get(k) ?? 0) + 1);
+  });
+  const years = new Set(ats.map((t) => new Date(t).getFullYear()));
+  const day = (t: number, withYear: boolean) =>
+    new Date(t).toLocaleDateString("ru-RU", {
+      day: "2-digit",
+      month: "2-digit",
+      ...(withYear ? { year: "2-digit" as const } : {}),
+    });
+  const at = (i: number) => ats[i] ?? ats[0];
+  return {
+    ticks,
+    tick: (i: number) => day(at(i), years.size > 1),
+    label: (i: number) => {
+      const t = at(i);
+      return (perDay.get(dayKey(t)) ?? 0) > 1
+        ? `${day(t, true)}, ${new Date(t).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}`
+        : day(t, true);
+    },
+  };
+}
+
 function BalanceCompare({ balance }: { balance: BalanceHistory }) {
   const { entries, areas } = balance;
   const multi = entries.length >= 2;
@@ -420,7 +453,8 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
   const previous = entries[entries.length - 2] ?? latest;
 
   const radarData = areas.map((a) => ({ area: a.label, previous: a.previous, latest: a.latest }));
-  const avgData = entries.map((e) => ({ date: e.date, avg: e.average }));
+  const avgData = entries.map((e, i) => ({ i, avg: e.average }));
+  const avgAxis = runAxis(entries.map((e) => e.at));
 
   return (
     <>
@@ -477,9 +511,20 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={avgData}>
               <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
-              <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />
+              <XAxis
+                dataKey="i"
+                type="number"
+                domain={[0, entries.length - 1]}
+                ticks={avgAxis.ticks}
+                tickFormatter={avgAxis.tick}
+                interval="preserveStartEnd"
+                minTickGap={8}
+                padding={{ left: 12, right: 12 }}
+                fontSize={12}
+                stroke="#9aa4b2"
+              />
               <YAxis domain={[0, 10]} fontSize={12} stroke="#9aa4b2" />
-              <Tooltip />
+              <Tooltip labelFormatter={(v) => avgAxis.label(Number(v))} />
               <Line isAnimationActive={false}
                 type="monotone"
                 dataKey="avg"

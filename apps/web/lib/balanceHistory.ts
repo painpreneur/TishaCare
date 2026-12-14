@@ -20,6 +20,7 @@ export const BALANCE_AREA_SHORT = [
 
 export interface BalanceWheelEntry {
   date: string; // dd.mm.yy
+  at: number; // completedAt, ms: one label per day on "Среднее по колесу"
   values: number[]; // 8, aligned to LIFE_AREAS
   average: number;
 }
@@ -73,6 +74,7 @@ export function buildBalanceHistory(responses: BalanceResponseInput[]): BalanceH
     .sort((a, b) => a.at - b.at)
     .map((r) => ({
       date: fmt(new Date(r.at)),
+      at: r.at,
       values: r.values,
       average: Math.round((r.values.reduce((s, v) => s + v, 0) / r.values.length) * 10) / 10,
     }));

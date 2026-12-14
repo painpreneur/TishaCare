@@ -88,6 +88,7 @@ function previewPerson(scope: SupportScope): SupportedPersonView {
           meds: extended ? PREVIEW_MEDS[i] : null,
         }))
       : null,
+    sleep: mood ? { usualHours: 7.5, recentHours: 7.3, recentNights: 2, state: "usual" } : null,
     hasMeds: extended,
     safetyPlan: extended
       ? {
@@ -213,12 +214,27 @@ function AlertsPicker({
           {!medsOk && <span className="support-alerts__note">нужен уровень «Расширенный»</span>}
         </span>
       </label>
+      <label className={`support-consent${moodOk ? "" : " is-disabled"}`}>
+        <input
+          type="checkbox"
+          disabled={!moodOk}
+          checked={moodOk && value.shortSleep}
+          onChange={(e) => onChange({ ...value, shortSleep: e.target.checked })}
+        />
+        <span>
+          Если сон намного меньше обычного 2 ночи подряд
+          {!moodOk && <span className="support-alerts__note">нужен уровень «Настроение и сон»</span>}
+        </span>
+      </label>
     </div>
   );
 }
 
 const sameAlerts = (a: SupportAlerts, b: SupportAlerts) =>
-  a.noCheckinDays === b.noCheckinDays && a.lowMood === b.lowMood && a.missedMeds === b.missedMeds;
+  a.noCheckinDays === b.noCheckinDays &&
+  a.lowMood === b.lowMood &&
+  a.missedMeds === b.missedMeds &&
+  a.shortSleep === b.shortSleep;
 
 export default function SupportPeoplePanel() {
   const [links, setLinks] = useState<Link[] | null>(null);

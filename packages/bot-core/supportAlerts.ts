@@ -1,6 +1,15 @@
 import type { Telegram } from "telegraf";
 import { prisma } from "@tishacare/db";
 import { openMiniAppKeyboard } from "./menu";
+import {
+  SLEEP_SHORT_RUN,
+  SLEEP_USUAL_DAYS,
+  formatHours,
+  lastDates,
+  nightsFrom,
+  shortSleepRun,
+  usualHours,
+} from "./supportSleep";
 
 // «Близкие», stage 3: bot messages to a supporter when something may be off.
 // Every alert is opt-in by the patient per link (SupportLink.alert*), and each
@@ -11,6 +20,9 @@ import { openMiniAppKeyboard } from "./menu";
 // The wording never blames and never reports content (no notes, no drug names):
 // it says what the patient agreed to share and suggests a warm, low-pressure
 // contact. Runs from the daily cron (/api/cron/reminders, 20:00 Moscow).
+//
+// Short sleep (2 nights well under this person's usual) shares its numbers
+// with the supporter's chart through supportSleep.ts.
 //
 // Scope gates mirror apps/web/lib/supportScope.ts: low mood needs "mood" or
 // above, missed meds needs "extended". The check is repeated here so a link
@@ -130,6 +142,25 @@ function runDue(daysNewestFirst: string[], sentAt: Date | null): Date | null {
   return start;
 }
 
+/**
+ * Sleep far under usual on each of the last SLEEP_SHORT_RUN nights (ending
+ * this morning). Same "usual" as the supporter's chart. Returns the marker
+ * when due, plus the numbers for the message.
+ */
+export function shortSleepEpisode(
+  nights: { date: string; hours: number | null }[],
+  sentAt: Date | null
+): { marker: Date; recent: number; usual: number } | null {
+  const run = shortSleepRun(nights);
+  if (!run) return null;
+  const marker = runDue([...run].reverse(), sentAt);
+  if (!marker) return null;
+  const tail = nights.slice(-SLEEP_SHORT_RUN);
+  const recent = tail.reduce((a, n) => a + (n.hours ?? 0), 0) / tail.length;
+  const usual = usualHours(nights.slice(0, -SLEEP_SHORT_RUN))!;
+  return { marker, recent, usual };
+}
+
 // --------------------------------------------------------------- copy
 
 function plural(n: number, one: string, few: string, many: string) {
@@ -161,6 +192,15 @@ export function missedMedsText(name: string): string {
   );
 }
 
+export function shortSleepText(name: string, recent: number, usual: number): string {
+  return (
+    `${name}: последние ${SLEEP_SHORT_RUN} ночи сон намного короче обычного, в среднем ${formatHours(recent)} ч ` +
+    `(обычно около ${formatHours(usual)} ч).\n\n` +
+    "Иногда так бывает из-за дел или волнения. Можно спросить, как спится и как самочувствие, спокойно и без тревоги в голосе. " +
+    "Если короткий сон держится несколько дней, это повод обсудить его с врачом."
+  );
+}
+
 // --------------------------------------------------------------- runner
 
 /** Sends every due supporter alert. Returns how many messages went out. */
@@ -169,7 +209,12 @@ export async function sendDueSupportAlerts(telegram: Telegram, now = new Date())
     where: {
       status: "active",
       supporterTelegramId: { not: null },
-      OR: [{ alertNoCheckinDays: { not: null } }, { alertLowMood: true }, { alertMissedMeds: true }],
+      OR: [
+        { alertNoCheckinDays: { not: null } },
+        { alertLowMood: true },
+        { alertMissedMeds: true },
+        { alertShortSleep: true },
+      ],
     },
     include: { patient: { select: { id: true, name: true, timezone: true, consentAt: true } } },
   });
@@ -184,8 +229,11 @@ export async function sendDueSupportAlerts(telegram: Telegram, now = new Date())
     const tz = link.patient.timezone;
     const wantMood = link.alertLowMood && scopeAtLeast(link.scope, "mood");
     const wantMeds = link.alertMissedMeds && scopeAtLeast(link.scope, "extended");
+    const wantSleep = link.alertShortSleep && scopeAtLeast(link.scope, "mood");
+    const sleepDates = lastDates(SLEEP_USUAL_DAYS + SLEEP_SHORT_RUN, now, tz);
+    const sleepSince = new Date(now.getTime() - (SLEEP_USUAL_DAYS + SLEEP_SHORT_RUN + 1) * DAY);
 
-    const [last, recent, intakes] = await Promise.all([
+    const [last, recent, intakes, sleepCheckIns, diary] = await Promise.all([
       link.alertNoCheckinDays
         ? prisma.checkIn.findFirst({
             where: { patientId: link.patientId },
@@ -205,9 +253,24 @@ export async function sendDueSupportAlerts(telegram: Telegram, now = new Date())
             select: { scheduledFor: true, status: true },
           })
         : Promise.resolve([]),
+      wantSleep
+        ? prisma.checkIn.findMany({
+            where: { patientId: link.patientId, date: { gte: sleepSince } },
+            select: { date: true, sleepHours: true },
+          })
+        : Promise.resolve([]),
+      wantSleep
+        ? prisma.sleepEntry.findMany({
+            where: { patientId: link.patientId, date: { gte: sleepSince } },
+            select: { date: true, hours: true },
+          })
+        : Promise.resolve([]),
     ]);
 
-    const due: { text: string; field: "alertNoCheckinSentAt" | "alertLowMoodSentAt" | "alertMissedMedsSentAt" }[] = [];
+    const due: {
+      text: string;
+      field: "alertNoCheckinSentAt" | "alertLowMoodSentAt" | "alertMissedMedsSentAt" | "alertShortSleepSentAt";
+    }[] = [];
     if (link.alertNoCheckinDays && noCheckinEpisode(last?.date ?? null, link.alertNoCheckinDays, link.alertNoCheckinSentAt, now)) {
       due.push({ text: noCheckinText(name, link.alertNoCheckinDays), field: "alertNoCheckinSentAt" });
     }
@@ -216,6 +279,10 @@ export async function sendDueSupportAlerts(telegram: Telegram, now = new Date())
     }
     if (wantMeds && missedMedsEpisode(intakes, recent, tz, link.alertMissedMedsSentAt, now)) {
       due.push({ text: missedMedsText(name), field: "alertMissedMedsSentAt" });
+    }
+    if (wantSleep) {
+      const ep = shortSleepEpisode(nightsFrom(sleepDates, sleepCheckIns, diary, tz), link.alertShortSleepSentAt);
+      if (ep) due.push({ text: shortSleepText(name, ep.recent, ep.usual), field: "alertShortSleepSentAt" });
     }
 
     for (const d of due) {

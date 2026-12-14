@@ -1,4 +1,12 @@
 import { createHash, randomBytes } from "crypto";
+import {
+  SLEEP_RECENT_NIGHTS,
+  SLEEP_USUAL_DAYS,
+  lastDates,
+  nightsFrom,
+  sleepSummary,
+  type SleepSummary,
+} from "@tishacare/bot-core/supportSleep";
 import { prisma } from "@tishacare/db";
 import { SAFETY_EMERGENCY_CONTACTS } from "./safetyPlan";
 import {
@@ -13,12 +21,27 @@ import {
   type SupportScope,
 } from "./supportScope";
 
-function alertsOf(l: { alertNoCheckinDays: number | null; alertLowMood: boolean; alertMissedMeds: boolean }): SupportAlerts {
-  return { noCheckinDays: l.alertNoCheckinDays, lowMood: l.alertLowMood, missedMeds: l.alertMissedMeds };
+function alertsOf(l: {
+  alertNoCheckinDays: number | null;
+  alertLowMood: boolean;
+  alertMissedMeds: boolean;
+  alertShortSleep: boolean;
+}): SupportAlerts {
+  return {
+    noCheckinDays: l.alertNoCheckinDays,
+    lowMood: l.alertLowMood,
+    missedMeds: l.alertMissedMeds,
+    shortSleep: l.alertShortSleep,
+  };
 }
 
 function alertColumns(a: SupportAlerts) {
-  return { alertNoCheckinDays: a.noCheckinDays, alertLowMood: a.lowMood, alertMissedMeds: a.missedMeds };
+  return {
+    alertNoCheckinDays: a.noCheckinDays,
+    alertLowMood: a.lowMood,
+    alertMissedMeds: a.missedMeds,
+    alertShortSleep: a.shortSleep,
+  };
 }
 
 // «Близкие»: a patient lets a relative or friend follow along. The patient
@@ -385,6 +408,8 @@ export interface SupportedPerson {
     /** Oldest first, today last: did the patient check in on that day. */
     days: { date: string; checkedIn: boolean }[];
   } | null;
+  /** "mood" and above: recent nights against this person's usual sleep. */
+  sleep: SleepSummary | null;
   /** "mood" and above: the last SUPPORT_HISTORY_DAYS days. */
   history: SupportHistoryDay[] | null;
   /** "extended": whether any meds data exists, so an empty row can be hidden. */
@@ -442,6 +467,7 @@ async function buildSupportedPerson(l: {
   alertNoCheckinDays: number | null;
   alertLowMood: boolean;
   alertMissedMeds: boolean;
+  alertShortSleep: boolean;
   messagesEnabled: boolean;
   patient: { name: string; timezone: string };
 }): Promise<SupportedPerson> {
@@ -453,6 +479,7 @@ async function buildSupportedPerson(l: {
     alerts: normalizeAlerts(scope, alertsOf(l)),
     messages: null,
     history: null,
+    sleep: null,
     hasMeds: false,
     safetyPlan: null,
   };
@@ -463,7 +490,9 @@ async function buildSupportedPerson(l: {
   const messages = l.messagesEnabled ? await supporterMessages(l.id, now) : null;
   const showMood = scopeIncludes(scope, "mood");
   const showExtended = scopeIncludes(scope, "extended");
-  const windowDays = showMood ? Math.max(SUPPORT_HISTORY_DAYS, SIGNAL_DAYS) : SIGNAL_DAYS;
+  // Sleep needs a month behind the recent nights to know what's usual.
+  const sleepDays = SLEEP_USUAL_DAYS + SLEEP_RECENT_NIGHTS;
+  const windowDays = showMood ? Math.max(SUPPORT_HISTORY_DAYS, SIGNAL_DAYS, sleepDays) : SIGNAL_DAYS;
   const since = new Date(now.getTime() - (windowDays + 1) * DAY_MS);
 
   // Select only the columns the scope allows: notes and tags are never read.
@@ -513,8 +542,14 @@ async function buildSupportedPerson(l: {
     const k = dayKey(c.date, tz);
     byDay.set(k, [...(byDay.get(k) ?? []), c]);
   }
-  // SleepEntry.date is the calendar date of the morning, stored at UTC midnight.
-  const diary = new Map(sleep.map((s) => [s.date.toISOString().slice(0, 10), s.hours]));
+  // One sleep source for the chart and the summary (diary over check-in).
+  const nights = nightsFrom(
+    lastDates(sleepDays, now, tz),
+    recent.map((c) => ({ date: c.date, sleepHours: c.sleepHours ?? null })),
+    sleep,
+    tz
+  );
+  const nightHours = new Map(nights.map((n) => [n.date, n.hours]));
   const doses = new Map<string, { taken: number; skipped: number }>();
   for (const i of intakes) {
     if (i.status !== "taken" && i.status !== "skipped") continue; // unanswered = no data
@@ -527,7 +562,6 @@ async function buildSupportedPerson(l: {
   const history: SupportHistoryDay[] = lastDays(SUPPORT_HISTORY_DAYS, now, tz).map((date) => {
     const rows = byDay.get(date) ?? [];
     const moods = rows.map((r) => r.mood).filter((m): m is number => typeof m === "number");
-    const checkinSleep = rows.map((r) => r.sleepHours).filter((h): h is number => typeof h === "number");
     let meds: string | null = null;
     if (showExtended) {
       const d = doses.get(date);
@@ -539,7 +573,7 @@ async function buildSupportedPerson(l: {
       mood: moods.length ? round1(moods.reduce((a, b) => a + b, 0) / moods.length) : null,
       moodMin: moods.length ? Math.min(...moods) : null,
       moodMax: moods.length ? Math.max(...moods) : null,
-      sleepHours: diary.get(date) ?? (checkinSleep.length ? checkinSleep[checkinSleep.length - 1] : null),
+      sleepHours: nightHours.get(date) ?? null,
       meds,
     };
   });
@@ -551,6 +585,7 @@ async function buildSupportedPerson(l: {
     signal,
     messages,
     history,
+    sleep: sleepSummary(nights),
     hasMeds: showExtended && (intakes.length > 0 || history.some((h) => h.meds != null)),
     safetyPlan: showExtended && planFilled ? plan : null,
   };
@@ -682,6 +717,7 @@ export async function supportersForDoctor(patientId: string) {
           alertNoCheckinDays: true,
           alertLowMood: true,
           alertMissedMeds: true,
+          alertShortSleep: true,
         },
       },
     },

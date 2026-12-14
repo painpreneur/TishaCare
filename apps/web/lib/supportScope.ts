@@ -78,3 +78,23 @@ export function describeAlerts(a: SupportAlerts): string[] {
   if (a.missedMeds) out.push("пропуски лекарств 3 дня подряд");
   return out;
 }
+
+// ---- Знаки поддержки (stage 4): the only things a supporter can send. Ready
+// phrases, no free text, so nothing can turn into pressure or blame. Keys are
+// stored in SupportMessage.preset: append-only, never rename a key.
+
+export const SUPPORT_PRESETS: { key: string; emoji: string; text: string }[] = [
+  { key: "think", emoji: "💛", text: "Думаю о тебе" },
+  { key: "here", emoji: "🤝", text: "Я рядом, если что" },
+  { key: "proud", emoji: "🌱", text: "Горжусь тобой" },
+  { key: "hug", emoji: "🫂", text: "Обнимаю" },
+  { key: "call", emoji: "📞", text: "Захочешь поговорить, звони" },
+  { key: "day", emoji: "☀️", text: "Хорошего дня!" },
+];
+
+export function presetByKey(key: string) {
+  return SUPPORT_PRESETS.find((p) => p.key === key) ?? null;
+}
+
+/** Per supporter per patient, in any rolling 24 hours: support, not a stream. */
+export const SUPPORT_MESSAGES_PER_DAY = 3;

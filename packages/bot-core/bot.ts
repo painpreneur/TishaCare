@@ -132,6 +132,24 @@ export function createBot(): Telegraf {
     return ctx.editMessageText(`Доступ для «${link.label}» отключён. Этот человек больше ничего не видит.`);
   });
 
+  // «❤️ Спасибо» under a «знак поддержки». Only the patient it was sent to can
+  // press it; the supporter gets a short thank-you back, once.
+  bot.action(/^sm:thx:(\w+)$/, async (ctx) => {
+    const msg = await prisma.supportMessage.findFirst({
+      where: { id: ctx.match[1], link: { patient: { telegramId: String(ctx.from.id) } } },
+      include: { link: { select: { status: true, supporterTelegramId: true, patient: { select: { name: true } } } } },
+    });
+    if (!msg) return ctx.answerCbQuery("Сообщение не найдено");
+    if (msg.thankedAt) return ctx.answerCbQuery("Уже отправлено");
+    await prisma.supportMessage.update({ where: { id: msg.id }, data: { thankedAt: new Date(), readAt: new Date() } });
+    await ctx.answerCbQuery("Спасибо отправлено ❤️");
+    await ctx.editMessageReplyMarkup(undefined).catch(() => {});
+    if (msg.link.status === "active" && msg.link.supporterTelegramId) {
+      const name = msg.link.patient.name.trim().split(/\s+/)[0] || msg.link.patient.name;
+      await ctx.telegram.sendMessage(msg.link.supporterTelegramId, `❤️ ${name}: спасибо`).catch(() => {});
+    }
+  });
+
   bot.help((ctx) => miniAppReply(ctx, "Всё управление через приложение. Нажмите кнопку ниже."));
   bot.on(message("text"), (ctx) => miniAppReply(ctx, "Нажмите кнопку ниже, чтобы открыть приложение."));
   bot.catch((err, ctx) => {

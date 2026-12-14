@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@tishacare/db";
+import { SAFETY_EMERGENCY_CONTACTS } from "./safetyPlan";
 import {
   SUPPORT_HISTORY_DAYS,
   SUPPORT_MESSAGES_PER_DAY,
@@ -124,6 +125,7 @@ export async function listSupportLinks(patientId: string) {
     lastSeenAt: l.lastSeenAt,
     alerts: alertsOf(l),
     messagesEnabled: l.messagesEnabled,
+    supportRequestedAt: l.supportRequestedAt,
   }));
 }
 
@@ -159,7 +161,7 @@ export async function createSupportInvite(
   return { id: link.id, url: await supportInviteUrl(t.token), expiresAt: t.expiresAt };
 }
 
-export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue" | "scope" | "messages";
+export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue" | "scope" | "messages" | "ask";
 
 export async function actOnSupportLink(
   patientId: string,
@@ -182,6 +184,8 @@ export async function actOnSupportLink(
     case "revoke":
       await revokeSupportLink(id);
       return {};
+    case "ask":
+      return askForSupport(link);
     case "messages":
       await prisma.supportLink.update({ where: { id }, data: { messagesEnabled: opts.enabled === true } });
       return {};
@@ -561,6 +565,98 @@ export async function sendSupportMessage(telegramId: string, linkId: string, pre
     }
   }
   return { id: message.id };
+}
+
+/** One «Попросить о поддержке» per person per this many minutes. */
+export const SUPPORT_ASK_COOLDOWN_MIN = 30;
+
+/**
+ * «Попросить о поддержке» from the safety plan: the patient, in a hard moment,
+ * asks one close person to reach out. Works at any scope (the patient chose to
+ * share this, right now) and on a paused link too; never on an unaccepted one.
+ * The message carries the emergency numbers: the supporter may be the first to
+ * learn that things are bad.
+ */
+async function askForSupport(link: {
+  id: string;
+  patientId: string;
+  status: string;
+  supporterTelegramId: string | null;
+  supportRequestedAt: Date | null;
+}) {
+  if ((link.status !== "active" && link.status !== "paused") || !link.supporterTelegramId) {
+    throw new SupportLinkError("Этот человек ещё не принял приглашение");
+  }
+  const cooldown = SUPPORT_ASK_COOLDOWN_MIN * 60 * 1000;
+  if (link.supportRequestedAt && Date.now() - link.supportRequestedAt.getTime() < cooldown) {
+    throw new SupportLinkError("Сообщение уже отправлено. Если ответа нет, позвоните или напишите сами.", 429);
+  }
+  if (!process.env.TELEGRAM_BOT_TOKEN) throw new SupportLinkError("Бот сейчас недоступен", 503);
+
+  const patient = await prisma.patient.findUniqueOrThrow({ where: { id: link.patientId }, select: { name: true } });
+  const name = firstName(patient.name);
+  const numbers = SAFETY_EMERGENCY_CONTACTS.map((c) => `${c.label}: ${c.value}`).join("\n");
+  try {
+    const { bot } = await import("./bot");
+    await bot.telegram.sendMessage(
+      link.supporterTelegramId,
+      `${name} просит поддержки прямо сейчас.\n\n` +
+        "Напишите или позвоните. Не нужно ничего решать или советовать, достаточно побыть рядом и выслушать.\n\n" +
+        `Если вы боитесь за жизнь человека, не ждите:\n${numbers}`
+    );
+  } catch (e) {
+    console.error("support ask failed:", e);
+    throw new SupportLinkError("Не получилось отправить. Позвоните или напишите этому человеку сами.", 502);
+  }
+  await prisma.supportLink.update({ where: { id: link.id }, data: { supportRequestedAt: new Date() } });
+  return {};
+}
+
+/** The patient's own switch: may their doctors see the «Близкие» panel. */
+export async function setShareSupportersWithDoctor(patientId: string, share: boolean) {
+  await prisma.patient.update({ where: { id: patientId }, data: { shareSupportersWithDoctor: share } });
+}
+
+/**
+ * What a doctor sees, only when the patient turned sharing on: the patient's
+ * own label for each person, the level, since when, which alerts are on, and
+ * the last «Попросить о поддержке». Never the supporter's Telegram identity.
+ */
+export async function supportersForDoctor(patientId: string) {
+  const patient = await prisma.patient.findUnique({
+    where: { id: patientId },
+    select: {
+      shareSupportersWithDoctor: true,
+      supportLinks: {
+        where: { status: { in: ["active", "paused"] } },
+        orderBy: { acceptedAt: "asc" },
+        select: {
+          id: true,
+          label: true,
+          status: true,
+          scope: true,
+          acceptedAt: true,
+          supportRequestedAt: true,
+          alertNoCheckinDays: true,
+          alertLowMood: true,
+          alertMissedMeds: true,
+        },
+      },
+    },
+  });
+  if (!patient?.shareSupportersWithDoctor) return null;
+  return patient.supportLinks.map((l) => {
+    const scope: SupportScope = isSupportScope(l.scope) ? l.scope : "signal";
+    return {
+      id: l.id,
+      label: l.label,
+      paused: l.status === "paused",
+      scopeTitle: SUPPORT_SCOPE_META[scope].title,
+      since: l.acceptedAt,
+      alerts: normalizeAlerts(scope, alertsOf(l)),
+      supportRequestedAt: l.supportRequestedAt,
+    };
+  });
 }
 
 /** The supporter stops following someone themselves. */

@@ -221,6 +221,8 @@ const sameAlerts = (a: SupportAlerts, b: SupportAlerts) =>
 export default function SupportPeoplePanel() {
   const [links, setLinks] = useState<Link[] | null>(null);
   const [received, setReceived] = useState<ReceivedMessage[]>([]);
+  const [shareWithDoctor, setShareWithDoctor] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -244,6 +246,7 @@ export default function SupportPeoplePanel() {
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then((d) => {
         setLinks(d.links);
+        setShareWithDoctor(Boolean(d.shareWithDoctor));
         // Keep the "new" highlight from the first load: the GET marks them read.
         setReceived((prev) => {
           const wasNew = new Set(prev.filter((m) => m.isNew).map((m) => m.id));
@@ -306,6 +309,17 @@ export default function SupportPeoplePanel() {
     }
     if (action === "revoke" && fresh?.id === link.id) setFresh(null);
     load();
+  }
+
+  async function toggleShare(next: boolean) {
+    setShareBusy(true);
+    const res = await fetch("/api/miniapp/support-links", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
+      body: JSON.stringify({ shareWithDoctor: next }),
+    });
+    setShareBusy(false);
+    if (res.ok) setShareWithDoctor(next);
   }
 
   async function setMessages(link: Link, enabled: boolean) {
@@ -570,6 +584,27 @@ export default function SupportPeoplePanel() {
           <p className="error-text">{error}</p>
         )}
       </div>
+
+      {links !== null && links.some((l) => l.status !== "invited") && (
+        <div className="miniapp-card" style={{ marginTop: 16 }}>
+          <h2>Ваш врач</h2>
+          <label className="support-consent" style={{ marginBottom: 4 }}>
+            <input
+              type="checkbox"
+              checked={shareWithDoctor}
+              disabled={shareBusy}
+              onChange={(e) => toggleShare(e.target.checked)}
+            />
+            <span>
+              Показывать врачу, кто из близких подключён (как вы их назвали, уровень доступа) и когда вы просили о
+              поддержке
+            </span>
+          </label>
+          <p className="hint" style={{ margin: 0 }}>
+            Врачу полезно знать, что рядом с вами есть поддержка. Имена в Telegram и контакты близких врач не видит.
+          </p>
+        </div>
+      )}
 
       {links !== null && links.length > 0 && (
         <div className="miniapp-card" style={{ marginTop: 16 }}>

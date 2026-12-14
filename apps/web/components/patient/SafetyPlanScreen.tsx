@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import BackLink from "@/components/miniapp/BackLink";
+import SafetyReachOut from "./SafetyReachOut";
 import {
   SAFETY_PLAN_FIELDS,
   SAFETY_PLAN_FIELD_LABEL,
@@ -131,6 +132,7 @@ export default function SafetyPlanScreen() {
             Заполнить план
           </button>
         </div>
+        <SafetyReachOut />
         {emergencyBlock}
       </div>
     );
@@ -153,6 +155,7 @@ export default function SafetyPlanScreen() {
           Изменить
         </button>
       </div>
+      <SafetyReachOut />
       {emergencyBlock}
     </div>
   );

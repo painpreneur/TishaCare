@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import { visitDay, type UpcomingVisit } from "./VisitTopicsScreen";
 
 // «Сегодня»: the right column of the patient app on a wide screen (≥1280px).
@@ -51,16 +52,8 @@ const isOpen = (d: Dose) => d.status !== "taken" && d.status !== "skipped";
 
 export default function PatientToday({ href, refreshKey }: { href: (path: string) => string; refreshKey: string }) {
   // Phones never see the column, so they never pay for its requests.
-  const [wide, setWide] = useState(false);
+  const wide = useMediaQuery(WIDE);
   const [data, setData] = useState<TodayData | null>(null);
-
-  useEffect(() => {
-    const mq = window.matchMedia(WIDE);
-    const update = () => setWide(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
 
   useEffect(() => {
     if (!wide) return;

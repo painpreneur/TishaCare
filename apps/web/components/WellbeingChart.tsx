@@ -170,6 +170,7 @@ export default function WellbeingChart({
   coverageName,
   markers = [],
   periodPicker = false,
+  height = 196,
 }: {
   data: WellbeingPoint[];
   /** depot injection coverage, drawn as a band under the sleep strip */
@@ -179,6 +180,8 @@ export default function WellbeingChart({
   markers?: { day: string; label: string; title?: string }[];
   /** doctor view: 30 / 90 days / all time chips over the full history */
   periodPicker?: boolean;
+  /** mood chart height in px (the patient app makes it taller on a wide screen) */
+  height?: number;
 }) {
   const [showEnergy, setShowEnergy] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -258,7 +261,7 @@ export default function WellbeingChart({
   return (
     <div className="wb-chart">
       {picker}
-      <ResponsiveContainer width="100%" height={196}>
+      <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={rows} margin={margin}>
           <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={0.6} />
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" vertical={false} />

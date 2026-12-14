@@ -19,6 +19,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import { useMediaQuery, PATIENT_WIDE } from "@/lib/useMediaQuery";
 import type { WellbeingPoint } from "@/lib/wellbeing";
 import type { QScoreSeries } from "@/lib/questionnaireSeries";
 import { entriesLabel, type Connection } from "@/lib/connections";
@@ -43,6 +44,8 @@ const RANGE_KEY = "tc.progress.days";
 // held — "Колесо баланса" (two wheels overlaid + a per-area было -> стало). No
 // clinical interpretation beyond the band label the patient already saw.
 export default function ProgressChart() {
+  // Wide screen (left menu layout): taller charts to match the wider column.
+  const wide = useMediaQuery(PATIENT_WIDE);
   // undefined = localStorage not read yet; null = no manual choice (auto)
   const [pref, setPref] = useState<number | null | undefined>(undefined);
   // the period actually shown (echoed by the server, auto or manual)
@@ -224,7 +227,7 @@ export default function ProgressChart() {
             {series === null ? (
               <p className="empty">Загрузка...</p>
             ) : (
-              <WellbeingChart data={series} />
+              <WellbeingChart data={series} height={wide ? 300 : undefined} />
             )}
             <ChartGuide />
 
@@ -249,7 +252,7 @@ export default function ProgressChart() {
             {yearCompare && <YearAgo data={yearCompare} />}
           </>
         ) : activeTab === "balance" && balance ? (
-          <BalanceCompare balance={balance} />
+          <BalanceCompare balance={balance} wide={wide} />
         ) : activeTab === "baseline" && baseline ? (
           <BaselineView baseline={baseline} />
         ) : (
@@ -263,6 +266,7 @@ export default function ProgressChart() {
                 domain={[0, q.max]}
                 thresholds={q.thresholds}
                 color={q.color}
+                height={wide ? 280 : undefined}
               />
               <p className="hint" style={{ marginTop: 8 }}>
                 Последний результат: {q.latest.band} ({q.latest.date}).
@@ -295,7 +299,7 @@ export default function ProgressChart() {
                   </div>
                   {overlaySeries ? (
                     <>
-                      <ScaleCompareChart a={q} b={overlaySeries} />
+                      <ScaleCompareChart a={q} b={overlaySeries} wide={wide} />
                       <p className="hint">
                         Обе шкалы приведены к проценту от своего максимума, поэтому их видно рядом.
                         Это самонаблюдение, не оценка и не диагноз.
@@ -321,7 +325,7 @@ export default function ProgressChart() {
 // percent of that scale's own max. Points are merged onto one time axis by
 // completion timestamp; gaps are bridged (connectNulls) since the two
 // questionnaires are rarely taken on the same day.
-function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
+function ScaleCompareChart({ a, b, wide }: { a: QScoreSeries; b: QScoreSeries; wide: boolean }) {
   const map = new Map<number, { t: number; date: string; a?: number; b?: number }>();
   for (const p of a.points) {
     const row = map.get(p.t) ?? { t: p.t, date: p.date };
@@ -336,7 +340,7 @@ function ScaleCompareChart({ a, b }: { a: QScoreSeries; b: QScoreSeries }) {
   const rows = [...map.values()].sort((x, y) => x.t - y.t);
 
   return (
-    <ResponsiveContainer width="100%" height={220}>
+    <ResponsiveContainer width="100%" height={wide ? 300 : 220}>
       <LineChart data={rows}>
         <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
         <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />
@@ -446,7 +450,7 @@ function runAxis(ats: number[]) {
   };
 }
 
-function BalanceCompare({ balance }: { balance: BalanceHistory }) {
+function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: boolean }) {
   const { entries, areas } = balance;
   const multi = entries.length >= 2;
   const latest = entries[entries.length - 1];
@@ -464,7 +468,7 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
           : "Ваше колесо баланса. Пройдите его ещё раз, чтобы сравнить."}
       </p>
 
-      <ResponsiveContainer width="100%" height={260}>
+      <ResponsiveContainer width="100%" height={wide ? 360 : 260}>
         <RadarChart data={radarData} outerRadius="72%">
           <PolarGrid />
           <PolarAngleAxis dataKey="area" fontSize={11} />

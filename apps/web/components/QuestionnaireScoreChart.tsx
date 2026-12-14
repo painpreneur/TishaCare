@@ -15,16 +15,18 @@ export default function QuestionnaireScoreChart({
   domain,
   thresholds = [],
   color = "#4f6bfe",
+  height = 200,
 }: {
   data: Point[];
   domain: [number, number];
   thresholds?: number[];
   color?: string;
+  height?: number;
 }) {
   if (data.length === 0) return null;
 
   return (
-    <ResponsiveContainer width="100%" height={200}>
+    <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data}>
         <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
         <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />

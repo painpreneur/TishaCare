@@ -4123,6 +4123,35 @@ table.responses td {
   }
 }
 
+/* Screens in the wide centre column (≥1024px). */
+@media (min-width: 1024px) {
+  /* «Лекарства»: today's doses next to the list and reminder settings. */
+  .meds-layout:has(> .today-doses) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .meds-layout > .today-doses {
+    margin-bottom: 0 !important;
+  }
+  /* Questionnaires, one question at a time: a readable column, bigger text. */
+  .patient-main .miniapp-card:has(> .miniapp-question-options) {
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 28px 32px;
+  }
+  .patient-main .miniapp-card:has(> .miniapp-question-options) h2 {
+    margin: 8px 0 16px;
+    font-size: 21px;
+    line-height: 1.35;
+  }
+  .patient-main .miniapp-question-options .miniapp-option-btn {
+    padding: 14px 18px;
+    font-size: 15.5px;
+  }
+}
+
 .patient-profile-link {
   display: flex;
   align-items: center;

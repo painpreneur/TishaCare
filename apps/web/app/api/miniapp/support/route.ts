@@ -11,5 +11,10 @@ export async function GET(req: NextRequest) {
   if (req.nextUrl.searchParams.get("lite") === "1") {
     return NextResponse.json({ people: await listSupportedNames(user.id) });
   }
-  return NextResponse.json({ people: await listSupportedPeople(user.id) });
+  try {
+    return NextResponse.json({ people: await listSupportedPeople(user.id) });
+  } catch (e) {
+    console.error("support list failed:", e);
+    return NextResponse.json({ error: "Не удалось загрузить" }, { status: 500 });
+  }
 }

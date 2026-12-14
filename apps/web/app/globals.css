@@ -4107,3 +4107,31 @@ table.responses td {
   font-size: 13px;
   color: #465063;
 }
+.safety-reach__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.safety-reach__list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #eef1f4;
+}
+.safety-reach__list li:last-child {
+  border-bottom: none;
+}
+.safety-reach__list li p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}
+.safety-reach__ok {
+  color: #3b7a52;
+}
+.safety-reach {
+  margin-top: 16px;
+}

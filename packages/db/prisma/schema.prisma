@@ -183,6 +183,12 @@ model Patient {
   doctorNotes        DoctorNote[]
   diagnoses          PatientDiagnosis[]
   supportLinks       SupportLink[]
+
+  // «Близкие», stage 5: the patient lets their doctors see who of their close
+  // people is connected (label, level, since when) and when they last asked
+  // one for support from the safety plan. Off by default; nothing about the
+  // supporters themselves (Telegram name, contact) is ever shown.
+  shareSupportersWithDoctor Boolean @default(false)
 }
 
 // Structured diagnoses by ICD-10, edited with the anamnesis. `name` is stored,
@@ -687,6 +693,10 @@ model SupportLink {
   // Знаки поддержки (stage 4): the supporter can send a ready-made warm phrase;
   // the patient can turn receiving them off per person.
   messagesEnabled       Boolean   @default(true)
+
+  // Last «Попросить о поддержке» from the safety plan (stage 5); also the
+  // throttle for that button.
+  supportRequestedAt    DateTime?
   messages              SupportMessage[]
 
   createdAt           DateTime  @default(now())

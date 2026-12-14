@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { miniAppAuthHeaders } from "@/lib/miniappClient";
+import Link from "next/link";
+import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
 import SupportSignalCard, { type SupportedPersonView } from "./SupportSignalCard";
 import SupportGuide from "./SupportGuide";
 
@@ -10,6 +11,19 @@ import SupportGuide from "./SupportGuide";
 export default function SupporterHome() {
   const [people, setPeople] = useState<SupportedPersonView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // This screen has no tab bar. A supporter who is also a patient gets a way
+  // back to their own diary.
+  const [isPatient, setIsPatient] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/miniapp/session", { headers: miniAppAuthHeaders() })
+      .then((r) => active && setIsPatient(r.ok))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const load = useCallback(() => {
     fetch("/api/miniapp/support", { headers: miniAppAuthHeaders() })
@@ -40,6 +54,11 @@ export default function SupporterHome() {
 
   return (
     <div className="support-page">
+      {isPatient && (
+        <Link href={withDevTelegramIdParam("/miniapp/care")} className="support-back">
+          ← В мой дневник
+        </Link>
+      )}
       <div className="miniapp-card">
         <h1>Мои близкие</h1>
         {error && <p className="error-text">{error}</p>}

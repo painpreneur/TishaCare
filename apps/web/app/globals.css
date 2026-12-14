@@ -3619,8 +3619,22 @@ table.responses td {
   border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
-  white-space: nowrap;
+  /* Two pills on a 320-375px screen: shrink and wrap rather than overflow. */
+  flex: 0 1 auto;
+  min-width: 0;
+}
+@media (max-width: 400px) {
+  .patient-topbar {
+    gap: 8px;
+  }
+  .patient-topbar__safety,
+  .patient-topbar__doctors {
+    padding: 4px 10px;
+    font-size: 12.5px;
+  }
 }
 .patient-topbar__safety {
   background: #fff;

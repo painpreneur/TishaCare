@@ -9,7 +9,7 @@ import AchievementToast from "./AchievementToast";
 
 // Patient app chrome shared by /miniapp and /app: there is no home screen.
 // Top row: «План на трудный момент» (left, one tap from any screen, a clinical
-// requirement) and «Мои врачи» (right). Bottom bar in the thumb zone with the
+// requirement) and «Мои врачи и близкие» (right). Bottom bar in the thumb zone with the
 // record action in the middle: «＋» opens a sheet with Чек-ин / Сон / Мысль.
 
 type Tab = { path: string; icon: string; label: string };
@@ -112,7 +112,7 @@ export default function PatientShell({ children }: { children: ReactNode }) {
           href={href("/care")}
           className={`patient-topbar__doctors${isActive("/care") ? " is-active" : ""}`}
         >
-          Мои врачи
+          Мои врачи и близкие
           {doctorDot && <span className="patient-dot" aria-label="есть новое сообщение" />}
         </Link>
       </div>

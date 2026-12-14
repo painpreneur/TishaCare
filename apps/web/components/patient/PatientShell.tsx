@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import { usePatientBasePath } from "@/lib/patientPortal";
 import AchievementToast from "./AchievementToast";
+import PatientToday from "./PatientToday";
 import { useTypingMode } from "@/lib/useTypingMode";
 
 // Patient app chrome shared by /miniapp and /app: there is no home screen.
@@ -13,7 +14,8 @@ import { useTypingMode } from "@/lib/useTypingMode";
 // requirement) and «Мои врачи и близкие» (right). Bottom bar in the thumb zone with the
 // record action in the middle: «＋» opens a sheet with Чек-ин / Сон / Мысль.
 // From 1024px wide (width only, not device type) the same shell lays out as a
-// left menu plus a wider centre column. Both navs are rendered and CSS shows
+// left menu plus a wider centre column; from 1280px a «Сегодня» column joins
+// on the right. Both navs are rendered and CSS shows
 // one of them, so the phone markup and behaviour stay exactly as they were.
 
 type Tab = { path: string; icon: string; label: string };
@@ -198,6 +200,8 @@ export default function PatientShell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="patient-main">{children}</div>
+
+      <PatientToday href={href} refreshKey={pathname} />
 
       <AchievementToast />
 

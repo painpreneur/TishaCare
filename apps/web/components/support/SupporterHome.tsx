@@ -26,10 +26,33 @@ export default function SupporterHome() {
   }, []);
 
   const load = useCallback(() => {
-    fetch("/api/miniapp/support", { headers: miniAppAuthHeaders() })
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setPeople(d.people))
-      .catch(() => setError("Не удалось загрузить. Откройте приложение через бота TishaCare."));
+    // Telegram can hand over initData a moment after the page starts (seen
+    // on Telegram Desktop): a 401 then is retried a few times before giving
+    // up. The status goes into the message so a failure can be told apart.
+    let attempt = 0;
+    const run = () => {
+      fetch("/api/miniapp/support", { headers: miniAppAuthHeaders() })
+        .then(async (r) => {
+          if (r.ok) {
+            const d = await r.json();
+            setError(null);
+            setPeople(d.people);
+            return;
+          }
+          if (r.status === 401 && attempt < 3) {
+            attempt += 1;
+            setTimeout(run, 400 * attempt);
+            return;
+          }
+          setError(
+            r.status === 401
+              ? "Не удалось войти. Закройте окно и откройте приложение через бота TishaCare. (код 401)"
+              : `Не удалось загрузить. Попробуйте ещё раз чуть позже. (код ${r.status})`
+          );
+        })
+        .catch(() => setError("Нет связи с сервером. Проверьте интернет и откройте приложение ещё раз."));
+    };
+    run();
   }, []);
 
   useEffect(load, [load]);

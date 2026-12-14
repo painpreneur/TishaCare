@@ -26,7 +26,7 @@ Production. Их не должно быть ни на одной машине р
 | `APP_ENV` | `production` | `staging` | `local` |
 | `MINIAPP_DEV_BYPASS` | **запрещён** (падаем при старте) | разрешён | разрешён |
 | Напоминания | Vercel Cron | Vercel Cron | выкл.; `ENABLE_LOCAL_REMINDERS=1` для теста |
-| Приём препаратов (`/api/cron/med-slots`) | внешний пингер, каждые 5 мин | внешний пингер (по желанию) | `ENABLE_LOCAL_REMINDERS=1` (каждые 5 мин) |
+| Приём препаратов (`/api/cron/med-slots`) | Vercel Schedule, каждые 15 мин | вручную (по желанию) | `ENABLE_LOCAL_REMINDERS=1` (каждые 5 мин) |
 | Схема БД | `migrate deploy` авто в `vercel-build` | `migrate deploy` вручную (staging creds) | `migrate dev` / `db push` |
 
 Миграции БД — см. [DATABASE.md](DATABASE.md).
@@ -46,29 +46,35 @@ Production. Их не должно быть ни на одной машине р
 - `apps/bot/index.ts` — отказывается стартовать при `APP_ENV=production`
   (локальный polling вызвал бы `deleteWebhook` и перехватил боевой трафик).
 
-## Внешний пингер для напоминаний о приёме
+## Напоминания о приёме: Vercel Schedule
 
-Vercel Hobby запускает cron раз в сутки, а напоминание о приёме препарата
-должно прийти во время приёма. Поэтому `/api/cron/med-slots` каждые 5 минут
-дёргает GitHub Actions: [`.github/workflows/med-slots-pinger.yml`](../.github/workflows/med-slots-pinger.yml)
-(репозиторий публичный, запуски бесплатны).
+Обычный cron на Vercel Hobby запускается раз в сутки, а напоминание о приёме
+должно прийти к часу приёма. Поэтому `/api/cron/med-slots` вызывает Vercel
+Schedule (бета) из `apps/web/vercel.json`, ключ `schedules.med-slots`:
 
-- URL: `https://mindsteady.vercel.app/api/cron/med-slots`, метод `GET`;
-- расписание: `3-58/5 * * * *` (каждые 5 минут, не на круглых минутах);
-- заголовок `Authorization: Bearer <CRON_SECRET>`, значение берётся из секрета
-  репозитория `CRON_SECRET`. Обработчик принимает либо `CRON_SECRET` из env
-  Vercel, либо ключ, чей SHA-256 записан в `PINGER_KEY_SHA256` в
-  `apps/web/app/api/cron/med-slots/route.ts`. Смена ключа без Vercel: новый
-  ключ в секрет GitHub, его хеш в код (`openssl rand -hex 32`, `shasum -a 256`);
-- сбой (не 2xx) роняет запуск, GitHub присылает письмо владельцу;
-- ручной запуск: Actions → «Med reminders pinger» → Run workflow.
+- расписание `*/15 * * * *`, метод `GET`; на Hobby вызов приходит в любой
+  момент внутри 15-минутного окна, так что напоминание опаздывает на 0–30 минут;
+- лимит Hobby: 5000 запусков за расчётный период, нам нужно около 3000;
+- авторизация: если в env Vercel задан `CRON_SECRET`, Vercel шлёт
+  `Authorization: Bearer <CRON_SECRET>` и обработчик требует его. Если не задан,
+  принимаются заголовки планировщика (`user-agent: vercel-cron/…` и
+  `x-vercel-cron-schedule`). Подделка безвредна: обработчик идемпотентный, каждая
+  доза уходит не больше одного раза, ответ содержит только числа;
+- ручной вызов: `curl -H "Authorization: Bearer <ключ>" https://mindsteady.vercel.app/api/cron/med-slots`,
+  ключ = `CRON_SECRET` из env или старый ключ пингера (его SHA-256 в
+  `PINGER_KEY_SHA256` в `apps/web/app/api/cron/med-slots/route.ts`).
 
-GitHub запускает расписание «по возможности»: тик может опоздать на несколько
-минут или пропасть при нагрузке. Обработчик идемпотентный: пропущенный или
-двойной вызов только сдвигает напоминание на один интервал. Ответ
-`{ ok, created, sent, snoozed, followUps, expired }`, только числа.
+Что делает тик: создаёт приёмы, чьё время наступило, и шлёт одно сообщение на
+приём с кнопками «Принял всё», «Не принял», «Отметить по одному» (без
+откладывания и без повторных напоминаний). Через 4 часа без ответа приём
+становится «нет ответа», но кнопки остаются рабочими. Отметки за сегодня и
+вчера можно поставить или исправить в приложении, блок «Приём препаратов».
+Ответ `{ ok, created, sent, expired, depot, titration }`, только числа.
 
-Staging пингер не дёргает; при необходимости вызвать вручную с его `CRON_SECRET`.
+Раньше тик дёргал GitHub Actions каждые 5 минут, но GitHub почти не запускал
+такое частое расписание (один запуск в сутки), и напоминания не приходили.
+
+Staging расписание не получает (только Production); при необходимости вызвать вручную.
 
 ## Почему бот разделён
 

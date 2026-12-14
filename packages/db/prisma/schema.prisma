@@ -490,7 +490,7 @@ model MedicationIntake {
   sentAt       DateTime?
   // The single follow-up nudge, if one went out.
   remindedAt   DateTime?
-  // "Через 30 мин": the cron re-sends once this passes.
+  // Unused since the snooze button was removed; kept to avoid a migration.
   snoozedUntil DateTime?
   respondedAt  DateTime?
   // bot | miniapp

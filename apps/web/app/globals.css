@@ -2994,6 +2994,16 @@ table.responses td {
 }
 
 /* "Приём препаратов" block on the patient home (TodayDoses) */
+.today-dose-yesterday {
+  margin: 0 0 10px;
+}
+.today-dose-yesterday > summary {
+  cursor: pointer;
+  margin: 0 0 6px;
+}
+.today-dose-yesterday[open] > summary {
+  margin-bottom: 8px;
+}
 .today-dose-list {
   list-style: none;
   margin: 0;

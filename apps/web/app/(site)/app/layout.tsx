@@ -17,8 +17,14 @@ export const metadata: Metadata = {
   },
 };
 
+// Patient portal on a phone: no pinch zoom and no auto-zoom on text fields,
+// same as the Mini App.
 export const viewport: Viewport = {
   themeColor: "#ffffff",
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  userScalable: false,
 };
 
 export default function PatientAppLayout({ children }: { children: React.ReactNode }) {

@@ -27,6 +27,17 @@ export default function SupporterHome() {
     load();
   }
 
+  async function sendSupport(p: SupportedPersonView, preset: string): Promise<string | null> {
+    const res = await fetch(`/api/miniapp/support/${p.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
+      body: JSON.stringify({ preset }),
+    });
+    const d = await res.json().catch(() => ({}));
+    load();
+    return res.ok ? null : d.error || "Не получилось отправить";
+  }
+
   return (
     <div className="support-page">
       <div className="miniapp-card">
@@ -40,7 +51,12 @@ export default function SupporterHome() {
           </p>
         )}
         {people?.map((p) => (
-          <SupportSignalCard key={p.id} person={p} onLeave={() => leave(p)} />
+          <SupportSignalCard
+            key={p.id}
+            person={p}
+            onLeave={() => leave(p)}
+            onSend={(preset) => sendSupport(p, preset)}
+          />
         ))}
       </div>
       {people && people.length > 0 && <SupportGuide />}

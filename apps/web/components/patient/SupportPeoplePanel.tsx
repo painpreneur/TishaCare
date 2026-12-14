@@ -7,6 +7,7 @@ import SupportSignalCard, { type SupportedPersonView } from "@/components/suppor
 import {
   NO_ALERTS,
   SUPPORT_ALERT_GAP_DAYS,
+  presetByKey,
   SUPPORT_HISTORY_DAYS,
   SUPPORT_NEVER_VISIBLE,
   SUPPORT_SCOPES,
@@ -35,6 +36,16 @@ interface Link {
   inviteExpiresAt: string | null;
   lastSeenAt: string | null;
   alerts: SupportAlerts;
+  messagesEnabled: boolean;
+}
+
+interface ReceivedMessage {
+  id: string;
+  from: string;
+  preset: string;
+  createdAt: string;
+  isNew: boolean;
+  thanked: boolean;
 }
 
 interface FreshInvite {
@@ -61,6 +72,7 @@ function previewPerson(scope: SupportScope): SupportedPersonView {
     status: "active",
     scope,
     alerts: NO_ALERTS,
+    messages: null,
     signal: {
       checkedInToday: false,
       lastCheckInAt: new Date(now - 26 * 60 * 60 * 1000).toISOString(),
@@ -208,6 +220,7 @@ const sameAlerts = (a: SupportAlerts, b: SupportAlerts) =>
 
 export default function SupportPeoplePanel() {
   const [links, setLinks] = useState<Link[] | null>(null);
+  const [received, setReceived] = useState<ReceivedMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -229,7 +242,14 @@ export default function SupportPeoplePanel() {
   const load = useCallback(() => {
     fetch("/api/miniapp/support-links", { headers: miniAppAuthHeaders() })
       .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setLinks(d.links))
+      .then((d) => {
+        setLinks(d.links);
+        // Keep the "new" highlight from the first load: the GET marks them read.
+        setReceived((prev) => {
+          const wasNew = new Set(prev.filter((m) => m.isNew).map((m) => m.id));
+          return (d.messages ?? []).map((m: ReceivedMessage) => ({ ...m, isNew: m.isNew || wasNew.has(m.id) }));
+        });
+      })
       .catch(() => setError("Не удалось загрузить список"));
   }, []);
 
@@ -286,6 +306,11 @@ export default function SupportPeoplePanel() {
     }
     if (action === "revoke" && fresh?.id === link.id) setFresh(null);
     load();
+  }
+
+  async function setMessages(link: Link, enabled: boolean) {
+    const data = await post(link, { action: "messages", enabled });
+    if (data) load();
   }
 
   function startEdit(link: Link) {
@@ -372,6 +397,30 @@ export default function SupportPeoplePanel() {
   return (
     <div>
       <BackLink />
+      {received.length > 0 && (
+        <div className="miniapp-card support-received" style={{ marginBottom: 16 }}>
+          <h2>Знаки поддержки</h2>
+          <ul className="support-received__list">
+            {received.map((m) => {
+              const p = presetByKey(m.preset);
+              return (
+                <li key={m.id} className={m.isNew ? "is-new" : undefined}>
+                  <span className="support-received__emoji" aria-hidden>
+                    {p?.emoji ?? "💛"}
+                  </span>
+                  <span>
+                    <span className="care-link-name">{m.from}</span>: «{p?.text ?? m.preset}»
+                    <span className="hint support-received__time">
+                      {formatDateTime(m.createdAt)}
+                      {m.thanked && " · вы ответили ❤️"}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <div className="miniapp-card">
         <h1>Близкие</h1>
         <p className="hint" style={{ marginTop: 0 }}>
@@ -431,6 +480,17 @@ export default function SupportPeoplePanel() {
                   )}
                   {l.lastSeenAt && l.status !== "invited" && (
                     <div className="hint">Заглядывал(а) {formatDateTime(l.lastSeenAt)}</div>
+                  )}
+                  {l.status !== "invited" && editing !== l.id && (
+                    <label className="support-consent support-mute">
+                      <input
+                        type="checkbox"
+                        checked={l.messagesEnabled}
+                        disabled={busy === l.id}
+                        onChange={(e) => setMessages(l, e.target.checked)}
+                      />
+                      <span>Принимать знаки поддержки</span>
+                    </label>
                   )}
 
                   {editing === l.id ? (

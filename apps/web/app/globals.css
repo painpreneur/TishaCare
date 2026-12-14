@@ -3535,6 +3535,27 @@ table.responses td {
   pointer-events: auto;
   animation: achievement-in 0.32s ease-out both;
 }
+/* Swiped away right to left: after 5 s untouched, or on «×». */
+.achievement-toast.is-leaving {
+  animation: achievement-out 0.38s ease-in forwards;
+  pointer-events: none;
+}
+/* The card body is the link to «Открытия»; «×» sits over its right edge. */
+.achievement-toast__link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.achievement-toast__link:focus-visible {
+  outline: 2px solid #4f6bfe;
+  outline-offset: 4px;
+  border-radius: 8px;
+}
 .achievement-toast img {
   flex: none;
   width: 48px;
@@ -3582,6 +3603,16 @@ table.responses td {
   to {
     opacity: 1;
     transform: none;
+  }
+}
+@keyframes achievement-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-110%);
   }
 }
 @media (prefers-reduced-motion: reduce) {

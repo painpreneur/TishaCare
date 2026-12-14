@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveTelegramUser } from "@/lib/telegramAuth";
-import { SupportLinkError, acceptSupportInvite, previewSupportInvite } from "@/lib/supportLink";
+import { SupportLinkError, acceptSupportInvite, previewSupportInvite, usedInviteContext } from "@/lib/supportLink";
 
 // Preview of an invite before accepting. POST (not GET) so the token travels in
 // the body, never in a URL that could land in logs.
@@ -14,8 +14,14 @@ export async function POST(req: NextRequest) {
   if (body.accept !== true) {
     const preview = await previewSupportInvite(token);
     if (!preview) {
+      const ctx = await usedInviteContext(token, user.id);
       return NextResponse.json(
-        { error: "Ссылка уже использована или устарела. Попросите прислать новую." },
+        {
+          error: ctx.alreadyAccepted
+            ? "Вы уже приняли это приглашение."
+            : "Ссылка уже использована или устарела. Попросите прислать новую.",
+          ...ctx,
+        },
         { status: 410 }
       );
     }

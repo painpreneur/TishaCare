@@ -4,9 +4,19 @@ import {
   SUPPORT_HISTORY_DAYS,
   SUPPORT_SCOPE_META,
   isSupportScope,
+  normalizeAlerts,
   scopeIncludes,
+  type SupportAlerts,
   type SupportScope,
 } from "./supportScope";
+
+function alertsOf(l: { alertNoCheckinDays: number | null; alertLowMood: boolean; alertMissedMeds: boolean }): SupportAlerts {
+  return { noCheckinDays: l.alertNoCheckinDays, lowMood: l.alertLowMood, missedMeds: l.alertMissedMeds };
+}
+
+function alertColumns(a: SupportAlerts) {
+  return { alertNoCheckinDays: a.noCheckinDays, alertLowMood: a.lowMood, alertMissedMeds: a.missedMeds };
+}
 
 // «Близкие»: a patient lets a relative or friend follow along. The patient
 // creates an invite and shares a one-time bot link; the first Telegram account
@@ -88,6 +98,7 @@ export async function listSupportLinks(patientId: string) {
     inviteExpiresAt: l.inviteExpiresAt,
     acceptedAt: l.acceptedAt,
     lastSeenAt: l.lastSeenAt,
+    alerts: alertsOf(l),
   }));
 }
 
@@ -95,7 +106,8 @@ export async function createSupportInvite(
   patientId: string,
   rawLabel: string,
   consent: boolean,
-  scope: unknown = "signal"
+  scope: unknown = "signal",
+  alerts: unknown = null
 ) {
   const label = rawLabel.trim().slice(0, 40);
   if (!label) throw new SupportLinkError("Напишите, кого вы приглашаете");
@@ -113,6 +125,7 @@ export async function createSupportInvite(
       patientId,
       label,
       scope,
+      ...alertColumns(normalizeAlerts(scope, alerts)),
       inviteTokenHash: t.hash,
       inviteExpiresAt: t.expiresAt,
       consentAt: new Date(),
@@ -127,7 +140,7 @@ export async function actOnSupportLink(
   patientId: string,
   id: string,
   action: SupportPatientAction,
-  opts: { scope?: unknown; consent?: boolean } = {}
+  opts: { scope?: unknown; consent?: boolean; alerts?: unknown } = {}
 ) {
   const link = await prisma.supportLink.findFirst({ where: { id, patientId } });
   if (!link || link.status === "revoked") throw new SupportLinkError("Приглашение не найдено", 404);
@@ -152,9 +165,12 @@ export async function actOnSupportLink(
       if (widening && opts.consent !== true) {
         throw new SupportLinkError("Подтвердите, что понимаете, что увидит близкий");
       }
+      // Alerts are re-validated against the new scope: narrowing drops the
+      // ones it no longer allows. Omitted alerts keep the current ones.
+      const alerts = normalizeAlerts(opts.scope, opts.alerts === undefined ? alertsOf(link) : opts.alerts);
       await prisma.supportLink.update({
         where: { id },
-        data: { scope: opts.scope, ...(widening ? { consentAt: new Date() } : {}) },
+        data: { scope: opts.scope, ...alertColumns(alerts), ...(widening ? { consentAt: new Date() } : {}) },
       });
       return {};
     }
@@ -194,7 +210,7 @@ async function findValidInvite(token: string) {
 export async function previewSupportInvite(token: string) {
   const link = await findValidInvite(token);
   if (!link) return null;
-  return { patientName: firstName(link.patient.name), scope: link.scope };
+  return { patientName: firstName(link.patient.name), scope: link.scope, alerts: alertsOf(link) };
 }
 
 export interface SupporterIdentity {
@@ -315,6 +331,8 @@ export interface SupportedPerson {
   history: SupportHistoryDay[] | null;
   /** "extended": whether any meds data exists, so an empty row can be hidden. */
   hasMeds: boolean;
+  /** Which bot messages this supporter gets; the patient chose them. */
+  alerts: SupportAlerts;
   /** "extended": the patient's own safety plan, null if not filled. */
   safetyPlan: { warningSigns: string | null; copingSteps: string | null; contacts: string | null } | null;
 }
@@ -341,6 +359,9 @@ async function buildSupportedPerson(l: {
   patientId: string;
   status: string;
   scope: string;
+  alertNoCheckinDays: number | null;
+  alertLowMood: boolean;
+  alertMissedMeds: boolean;
   patient: { name: string; timezone: string };
 }): Promise<SupportedPerson> {
   const scope: SupportScope = isSupportScope(l.scope) ? l.scope : "signal";
@@ -348,6 +369,7 @@ async function buildSupportedPerson(l: {
     id: l.id,
     patientName: firstName(l.patient.name),
     scope,
+    alerts: normalizeAlerts(scope, alertsOf(l)),
     history: null,
     hasMeds: false,
     safetyPlan: null,

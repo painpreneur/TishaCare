@@ -4,7 +4,15 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
 import SupportGuide from "./SupportGuide";
-import { SUPPORT_NEVER_VISIBLE, isSupportScope, scopeSees, type SupportScope } from "@/lib/supportScope";
+import {
+  NO_ALERTS,
+  SUPPORT_NEVER_VISIBLE,
+  describeAlerts,
+  isSupportScope,
+  scopeSees,
+  type SupportAlerts,
+  type SupportScope,
+} from "@/lib/supportScope";
 
 // /miniapp/support/accept?t=<token>: opened from the bot's «Открыть
 // приглашение» button. Shows whose invite it is and what will be visible;
@@ -22,6 +30,7 @@ function SupportAcceptInner() {
   const token = useSearchParams().get("t") ?? "";
   const [patientName, setPatientName] = useState<string | null>(null);
   const [scope, setScope] = useState<SupportScope>("signal");
+  const [alerts, setAlerts] = useState<SupportAlerts>(NO_ALERTS);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
 
@@ -38,6 +47,7 @@ function SupportAcceptInner() {
         if (r.ok) {
           setPatientName(d.patientName);
           if (isSupportScope(d.scope)) setScope(d.scope);
+          if (d.alerts) setAlerts(d.alerts);
         }
         else setError(d.error || "Откройте приглашение через бота TishaCare.");
       })
@@ -95,6 +105,11 @@ function SupportAcceptInner() {
             <li key={item}>{item}</li>
           ))}
         </ul>
+        {describeAlerts(alerts).length > 0 && (
+          <p style={{ marginTop: 12 }}>
+            Тиша напишет вам в боте, если: {describeAlerts(alerts).join("; ")}.
+          </p>
+        )}
         <p className="hint">
           {SUPPORT_NEVER_VISIBLE} {patientName} может изменить, приостановить или отключить доступ в любой момент.
         </p>

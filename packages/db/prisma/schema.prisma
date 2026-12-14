@@ -672,6 +672,18 @@ model SupportLink {
   acceptedAt          DateTime?
   revokedAt           DateTime?
   lastSeenAt          DateTime?
+
+  // Bot messages to the supporter, each opt-in by the patient (all off by
+  // default). Sent by the daily cron (bot-core supportAlerts.ts), once per
+  // episode; the *SentAt fields are the episode markers. Low mood needs scope
+  // "mood" or above, missed meds needs "extended".
+  alertNoCheckinDays    Int?
+  alertLowMood          Boolean   @default(false)
+  alertMissedMeds       Boolean   @default(false)
+  alertNoCheckinSentAt  DateTime?
+  alertLowMoodSentAt    DateTime?
+  alertMissedMedsSentAt DateTime?
+
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 

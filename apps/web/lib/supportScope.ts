@@ -43,3 +43,38 @@ export const SUPPORT_NEVER_VISIBLE =
 
 /** Days of mood/sleep/meds history a supporter sees at "mood" and above. */
 export const SUPPORT_HISTORY_DAYS = 14;
+
+// ---- Alerts to the supporter (stage 3). Sent by bot-core supportAlerts.ts,
+// which mirrors these values; each alert is off by default.
+
+/** Allowed "no check-ins for N days" thresholds; mirrored in bot-core. */
+export const SUPPORT_ALERT_GAP_DAYS = [2, 3, 5] as const;
+
+export interface SupportAlerts {
+  /** null = off */
+  noCheckinDays: number | null;
+  lowMood: boolean;
+  missedMeds: boolean;
+}
+
+export const NO_ALERTS: SupportAlerts = { noCheckinDays: null, lowMood: false, missedMeds: false };
+
+/** Keeps only valid values the scope allows: low mood needs "mood", meds "extended". */
+export function normalizeAlerts(scope: SupportScope, raw: unknown): SupportAlerts {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const days = Number(r.noCheckinDays);
+  return {
+    noCheckinDays: (SUPPORT_ALERT_GAP_DAYS as readonly number[]).includes(days) ? days : null,
+    lowMood: r.lowMood === true && scopeIncludes(scope, "mood"),
+    missedMeds: r.missedMeds === true && scopeIncludes(scope, "extended"),
+  };
+}
+
+/** Human list of the alerts that are on, for the patient's list and the supporter. */
+export function describeAlerts(a: SupportAlerts): string[] {
+  const out: string[] = [];
+  if (a.noCheckinDays) out.push(`нет отметок ${a.noCheckinDays} ${a.noCheckinDays === 5 ? "дней" : "дня"}`);
+  if (a.lowMood) out.push("сниженное настроение 3 дня подряд");
+  if (a.missedMeds) out.push("пропуски лекарств 3 дня подряд");
+  return out;
+}

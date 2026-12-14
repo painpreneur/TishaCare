@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveConsentedPatient } from "@/lib/telegramAuth";
 import { SupportLinkError, actOnSupportLink, type SupportPatientAction } from "@/lib/supportLink";
 
-const ACTIONS: SupportPatientAction[] = ["pause", "resume", "revoke", "reissue", "scope", "messages"];
+const ACTIONS: SupportPatientAction[] = ["pause", "resume", "revoke", "reissue", "scope", "messages", "ask"];
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const auth = await resolveConsentedPatient(req);

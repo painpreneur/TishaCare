@@ -36,6 +36,8 @@ import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import CognitiveCategoryChart from "@/components/CognitiveCategoryChart";
 import WellbeingChart, { type CoverBand } from "@/components/WellbeingChart";
 import { toWellbeingSeries } from "@/lib/wellbeing";
+import { supportersForDoctor } from "@/lib/supportLink";
+import { describeAlerts } from "@/lib/supportScope";
 import { intakeStats } from "@/lib/intakes";
 import {
   medScheduleLabel,
@@ -529,6 +531,20 @@ export default async function PatientPage({
       .filter(Boolean)
       .join(" · ") || "нет записей";
 
+  // «Близкие»: only when the patient chose to share it (null otherwise).
+  const supporters = await supportersForDoctor(patient.id);
+  const lastAsk = supporters
+    ?.map((sp) => sp.supportRequestedAt)
+    .filter((d): d is Date => d != null)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const supportersSummary = supporters
+    ? supporters.length === 0
+      ? "никого"
+      : [supporters.map((sp) => sp.label).join(", "), lastAsk && `просил(а) о поддержке ${lastAsk.toLocaleDateString("ru-RU")}`]
+          .filter(Boolean)
+          .join(" · ")
+    : "";
+
   const messagesSummary =
     patient._count.doctorNotes === 0
       ? "нет сообщений"
@@ -970,6 +986,51 @@ export default async function PatientPage({
               }))}
             />
           </CollapsiblePanel>
+
+          {supporters && (
+            <CollapsiblePanel
+              id="supporters"
+              title="Близкие"
+              forceOpen={focusPanel === "supporters"}
+              summary={supportersSummary}
+              count={supporters.length}
+            >
+              {supporters.length === 0 ? (
+                <p className="empty">Пациент пока никого не подключил</p>
+              ) : (
+                <ul className="care-link-list">
+                  {supporters.map((sp) => (
+                    <li key={sp.id}>
+                      <div className="care-link-name">{sp.label}</div>
+                      <div className="hint">
+                        Видит: «{sp.scopeTitle}»
+                        {sp.since && ` · с ${sp.since.toLocaleDateString("ru-RU")}`}
+                        {sp.paused && " · доступ приостановлен"}
+                      </div>
+                      {describeAlerts(sp.alerts).length > 0 && (
+                        <div className="hint">Получает сообщения, если: {describeAlerts(sp.alerts).join(", ")}</div>
+                      )}
+                      {sp.supportRequestedAt && (
+                        <div className="hint">
+                          Пациент просил(а) о поддержке{" "}
+                          {sp.supportRequestedAt.toLocaleString("ru-RU", {
+                            day: "numeric",
+                            month: "long",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="hint">
+                Пациент сам решил показать это. Подключает близких, выбирает, что им видно, и отключает только
+                пациент; контакты близких здесь не показываются.
+              </p>
+            </CollapsiblePanel>
+          )}
 
           <p className="zone-label">Со слов пациента</p>
 

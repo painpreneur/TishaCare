@@ -20,20 +20,21 @@ export const BALANCE_AREA_SHORT = [
 
 export interface BalanceWheelEntry {
   date: string; // dd.mm.yy
+  at: number; // completedAt, ms: one label per day on "Среднее по колесу"
   values: number[]; // 8, aligned to LIFE_AREAS
   average: number;
 }
 
 export interface BalanceAreaDelta {
   label: string; // short
-  first: number;
+  previous: number;
   latest: number;
-  delta: number; // latest - first
+  delta: number; // latest - previous
 }
 
 export interface BalanceHistory {
   entries: BalanceWheelEntry[]; // chronological
-  areas: BalanceAreaDelta[]; // per LIFE_AREAS, first run vs latest run
+  areas: BalanceAreaDelta[]; // per LIFE_AREAS, previous run vs latest run (with one run both are it)
 }
 
 export interface BalanceResponseInput {
@@ -73,18 +74,22 @@ export function buildBalanceHistory(responses: BalanceResponseInput[]): BalanceH
     .sort((a, b) => a.at - b.at)
     .map((r) => ({
       date: fmt(new Date(r.at)),
+      at: r.at,
       values: r.values,
       average: Math.round((r.values.reduce((s, v) => s + v, 0) / r.values.length) * 10) / 10,
     }));
 
-  const first = entries[0];
+  // Compare with the run right before the latest, not the very first one: the
+  // patient asks "what changed since last time", and the long-run trend is
+  // already on the "Среднее по колесу" line. With a single run both are it.
   const latest = entries[entries.length - 1];
-  const areas: BalanceAreaDelta[] = first
+  const previous = entries[entries.length - 2] ?? latest;
+  const areas: BalanceAreaDelta[] = latest
     ? BALANCE_AREA_SHORT.map((label, i) => ({
         label,
-        first: first.values[i],
+        previous: previous.values[i],
         latest: latest.values[i],
-        delta: latest.values[i] - first.values[i],
+        delta: latest.values[i] - previous.values[i],
       }))
     : [];
 

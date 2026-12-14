@@ -361,13 +361,15 @@ export default function SupportPeoplePanel() {
   }
 
   function share(invite: FreshInvite) {
-    const text = "Хочу, чтобы ты видел(а), как у меня дела. Открой ссылку, это приглашение в TishaCare.";
-    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(invite.url)}&text=${encodeURIComponent(text)}`;
+    // Text first, link last. Telegram's share sheet always puts the `url`
+    // parameter above `text`, so the whole message goes into `url`.
+    const message = `Хочу, чтобы ты видел(а), как у меня дела. Открой ссылку, это приглашение в TishaCare.\n\n${invite.url}`;
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(message)}`;
     const tg = window.Telegram?.WebApp;
     if (tg?.initData && tg.openTelegramLink) {
       tg.openTelegramLink(shareUrl);
     } else if (navigator.share) {
-      navigator.share({ text, url: invite.url }).catch(() => {});
+      navigator.share({ text: message }).catch(() => {});
     } else {
       window.open(shareUrl, "_blank", "noopener");
     }

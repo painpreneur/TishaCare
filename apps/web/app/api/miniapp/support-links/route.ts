@@ -21,7 +21,8 @@ export async function POST(req: NextRequest) {
       auth.patientId,
       String(body.label ?? ""),
       body.consent === true,
-      body.scope ?? "signal"
+      body.scope ?? "signal",
+      body.alerts ?? null
     );
     return NextResponse.json(invite);
   } catch (e) {

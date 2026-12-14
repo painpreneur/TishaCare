@@ -7,6 +7,7 @@ import {
   runMedSlots,
   sendDueEncounterReminders,
   sendDueReengagement,
+  sendDueSupportAlerts,
 } from "@tishacare/bot-core";
 
 // apps/bot is the local dev loop only (long-polling). Production traffic is
@@ -42,6 +43,7 @@ if (process.env.ENABLE_LOCAL_REMINDERS === "1") {
     sendDueCheckinReminders(bot.telegram);
     sendDueEncounterReminders(bot.telegram);
     sendDueReengagement(bot.telegram);
+    sendDueSupportAlerts(bot.telegram);
   });
   // Per-dose med reminders: prod gets a Vercel Schedule on /api/cron/med-slots.
   cron.schedule("*/5 * * * *", () => {

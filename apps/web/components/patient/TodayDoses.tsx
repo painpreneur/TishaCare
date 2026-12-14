@@ -15,9 +15,10 @@ interface Dose {
   status: string;
 }
 
-// "Приём препаратов" on the home screen: today's doses by time plus
-// yesterday's still-unmarked ones, each marked with one tap. Same rows the bot
-// reminder writes, so a dose marked here is never asked about again.
+// "Приём препаратов": today's doses by time plus yesterday's, each marked (or
+// corrected) with one tap. Same rows the bot reminder writes, so a dose marked
+// here is never asked about again. Yesterday is folded away once it is all
+// marked, but stays there to fix a wrong mark.
 export default function TodayDoses() {
   const [doses, setDoses] = useState<Dose[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -25,12 +26,17 @@ export default function TodayDoses() {
   const [nextDepot, setNextDepot] = useState<Record<string, string | null>>({});
   const [rashWatch, setRashWatch] = useState<{ medicationId: string; name: string }[]>([]);
   const [rashSent, setRashSent] = useState<"idle" | "busy" | "done">("idle");
+  const [yesterdayHadOpen, setYesterdayHadOpen] = useState<boolean | null>(null);
 
   useEffect(() => {
     fetch("/api/miniapp/intakes", { headers: miniAppAuthHeaders() })
       .then((r) => (r.ok ? r.json() : { doses: [] }))
       .then((d) => {
-        setDoses(d.doses ?? []);
+        const list: Dose[] = d.doses ?? [];
+        setYesterdayHadOpen(
+          list.some((x) => x.day === "yesterday" && x.status !== "taken" && x.status !== "skipped")
+        );
+        setDoses(list);
         setRashWatch(d.rashWatch ?? []);
       })
       .catch(() => setDoses([]));
@@ -78,6 +84,8 @@ export default function TodayDoses() {
 
   const now = Date.now();
   const yesterday = doses.filter((d) => d.day === "yesterday");
+  // Decided on load, so marking the last open dose doesn't fold the list away mid-tap.
+  const yesterdayOpen = yesterdayHadOpen ?? yesterday.some((d) => d.status !== "taken" && d.status !== "skipped");
   const today = doses.filter((d) => d.day === "today");
 
   function depotRow(d: Dose) {
@@ -152,7 +160,7 @@ export default function TodayDoses() {
             disabled={busy === key(d)}
             onClick={() => mark(d, "skipped")}
           >
-            Пропустил
+            {d.status === "skipped" ? "✖️ Не принял" : "Не принял"}
           </button>
         </div>
         {upcoming && <div className="hint">ещё не время, но можно отметить заранее</div>}
@@ -163,15 +171,21 @@ export default function TodayDoses() {
   return (
     <div className="miniapp-card today-doses" style={{ marginBottom: 12 }}>
       <h2 style={{ marginTop: 0 }}>Приём препаратов</h2>
-      {yesterday.length > 0 && (
-        <>
-          <p className="hint" style={{ margin: "0 0 6px" }}>
-            Вчера без отметки. Если принимали, отметьте сейчас.
-          </p>
-          <ul className="today-dose-list">{yesterday.map(row)}</ul>
-          <p className="hint" style={{ margin: "10px 0 6px" }}>Сегодня</p>
-        </>
-      )}
+      {yesterday.length > 0 &&
+        (yesterdayOpen ? (
+          <>
+            <p className="hint" style={{ margin: "0 0 6px" }}>
+              Вчера: есть приёмы без отметки. Если принимали, отметьте сейчас.
+            </p>
+            <ul className="today-dose-list">{yesterday.map(row)}</ul>
+            <p className="hint" style={{ margin: "10px 0 6px" }}>Сегодня</p>
+          </>
+        ) : (
+          <details className="today-dose-yesterday">
+            <summary className="hint">Вчера всё отмечено. Исправить</summary>
+            <ul className="today-dose-list">{yesterday.map(row)}</ul>
+          </details>
+        ))}
       <ul className="today-dose-list">{today.map(row)}</ul>
       {rashWatch.length > 0 &&
         (rashSent === "done" ? (

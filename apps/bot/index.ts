@@ -43,7 +43,7 @@ if (process.env.ENABLE_LOCAL_REMINDERS === "1") {
     sendDueEncounterReminders(bot.telegram);
     sendDueReengagement(bot.telegram);
   });
-  // Per-dose med reminders: prod gets an external pinger on /api/cron/med-slots.
+  // Per-dose med reminders: prod gets a Vercel Schedule on /api/cron/med-slots.
   cron.schedule("*/5 * * * *", () => {
     runMedSlots(bot.telegram).catch((err) => console.error("[med-slots]", err));
   });

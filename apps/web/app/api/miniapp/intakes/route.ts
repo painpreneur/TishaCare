@@ -17,8 +17,8 @@ import { markDepotDone } from "@tishacare/bot-core";
 import { resolveMiniAppPatient, resolveConsentedPatient } from "@/lib/telegramAuth";
 import { bot } from "@/lib/bot";
 
-// The patient's doses for today plus yesterday's unanswered ones, for the
-// "Сегодня" block on the home screen. Doses come from the schedule
+// The patient's doses for today and yesterday, for the "Приём препаратов"
+// block: marked or not, so either day's marks can be set or corrected. Doses come from the schedule
 // (Medication.times), merged with any MedicationIntake rows already there, so
 // the block works with bot reminders off too. Marking a dose here upserts its
 // row; a dose not yet sent by the bot then never gets a reminder.
@@ -102,9 +102,8 @@ async function loadDoses(patientId: string, now = new Date()) {
     for (const at of recentSlots(m, tz, now)) {
       if (at.getTime() < m.createdAt.getTime()) continue;
       const status = statusOf.get(`${m.id}|${at.toISOString()}`) ?? "pending";
+      // Yesterday comes whole, marked doses too, so a wrong mark can be fixed.
       const day = isToday(at) ? "today" : "yesterday";
-      // Yesterday only matters while something is still open there.
-      if (day === "yesterday" && (status === "taken" || status === "skipped")) continue;
       doses.push({
         kind: "oral",
         medicationId: m.id,

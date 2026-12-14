@@ -19,18 +19,17 @@ import {
 import { openMiniAppKeyboard } from "./menu";
 
 // Per-dose "time to take your meds" nudges. `runMedSlots` is driven by
-// /api/cron/med-slots, which an external pinger hits every ~5 minutes:
+// /api/cron/med-slots, which a Vercel Schedule calls every ~15 minutes:
 //   1. creates a MedicationIntake for every dose whose time has come;
-//   2. sends one bot message per slot (patient + time), buttons inline;
-//   3. re-sends snoozed slots, sends at most one follow-up;
-//   4. after NO_ANSWER_AFTER marks the rest `no_answer` (missing data, not a
-//      missed dose) and takes the buttons away.
+//   2. sends one bot message per slot (patient + time) with "taken" / "not
+//      taken" buttons. One message, no snooze, no follow-up: the patient
+//      answers when they can, or marks / fixes it later in the app;
+//   3. after NO_ANSWER_AFTER marks the unanswered rest `no_answer` (missing
+//      data, not a missed dose). The buttons stay: a late tap still counts.
 // Every step is idempotent, so overlapping or repeated ticks are harmless.
 
 const MIN = 60_000;
 const SEND_WINDOW = 3 * 60 * MIN; // don't start a slot older than this
-const FOLLOW_UP_AFTER = 60 * MIN;
-const SNOOZE = 30 * MIN;
 const NO_ANSWER_AFTER = 4 * 60 * MIN;
 
 type SlotIntake = {
@@ -47,11 +46,8 @@ type SlotPatient = { telegramId: string | null; timezone: string; medReminderDis
 const slotKeyboard = (firstId: string, titrating = false) =>
   Markup.inlineKeyboard([
     [Markup.button.callback("✅ Принял всё", `mi:a:${firstId}`)],
+    [Markup.button.callback("✖️ Не принял", `mi:s:${firstId}`)],
     [Markup.button.callback("Отметить по одному", `mi:o:${firstId}`)],
-    [
-      Markup.button.callback("⏰ Через 30 мин", `mi:z:${firstId}`),
-      Markup.button.callback("Пропускаю", `mi:s:${firstId}`),
-    ],
     ...(titrating ? [[Markup.button.callback("⚠️ Появилась сыпь", `mi:r:${firstId}`)]] : []),
   ]);
 
@@ -61,19 +57,19 @@ const isTitrating = (intakes: SlotIntake[]) =>
     return steps != null && titrationWatchActive(steps, localToday("UTC", i.scheduledFor));
   });
 
-function slotText(p: SlotPatient, intakes: SlotIntake[], followUp: boolean): string {
+function slotText(p: SlotPatient, intakes: SlotIntake[]): string {
   const time = formatLocalTime(intakes[0].scheduledFor, p.timezone);
-  const head = followUp ? `Напоминаю про приём в ${time} 💊` : `Пора принять препараты 💊 (приём в ${time})`;
+  const head = `Пора принять препараты 💊 (приём в ${time})`;
   // Discreet mode keeps drug names out of the lock-screen preview.
   if (p.medReminderDiscreet) return head;
   const list = intakes.map((i) => `• ${i.medication.name}, ${i.medication.dosage}`).join("\n");
   return `${head}\n${list}`;
 }
 
-async function sendSlot(telegram: Telegram, p: SlotPatient, intakes: SlotIntake[], followUp: boolean) {
+async function sendSlot(telegram: Telegram, p: SlotPatient, intakes: SlotIntake[]) {
   if (!p.telegramId) return null;
   const msg = await telegram
-    .sendMessage(p.telegramId, slotText(p, intakes, followUp), slotKeyboard(intakes[0].id, isTitrating(intakes)))
+    .sendMessage(p.telegramId, slotText(p, intakes), slotKeyboard(intakes[0].id, isTitrating(intakes)))
     .catch((err) => {
       console.error("med slot send failed:", err?.description ?? err);
       return null;
@@ -152,8 +148,6 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
   const stats = {
     created: 0,
     sent: 0,
-    snoozed: 0,
-    followUps: 0,
     expired: 0,
     depot: { notices: 0, checks: 0, expired: 0 },
     titration: { switched: 0, notices: 0 },
@@ -208,87 +202,25 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
       data: { sentAt: now },
     });
     if (claimed.count === 0) continue;
-    const messageId = await sendSlot(telegram, slot[0].patient, slot, false);
+    const messageId = await sendSlot(telegram, slot[0].patient, slot);
     if (messageId) {
       await prisma.medicationIntake.updateMany({ where: { id: { in: ids } }, data: { tgMessageId: messageId } });
       stats.sent++;
     }
   }
 
-  // 3a. Snoozed slots whose 30 minutes are up. Counts as the one follow-up.
-  const snoozed = await prisma.medicationIntake.findMany({
-    where: { status: "pending", snoozedUntil: { lte: now }, medication: { form: "oral" } },
-    include: slotInclude,
-    orderBy: { medication: { name: "asc" } },
-  });
-  for (const slot of groupBySlot(snoozed)) {
-    const ids = slot.map((i) => i.id);
-    const claimed = await prisma.medicationIntake.updateMany({
-      where: { id: { in: ids }, snoozedUntil: { lte: now } },
-      data: { snoozedUntil: null, remindedAt: now },
-    });
-    if (claimed.count === 0) continue;
-    const messageId = await sendSlot(telegram, slot[0].patient, slot, false);
-    if (messageId) {
-      await prisma.medicationIntake.updateMany({ where: { id: { in: ids } }, data: { tgMessageId: messageId } });
-      stats.snoozed++;
-    }
-  }
-
-  // 3b. One gentle follow-up for slots left unanswered.
-  const quiet = await prisma.medicationIntake.findMany({
-    where: {
-      status: "pending",
-      sentAt: { lte: new Date(now.getTime() - FOLLOW_UP_AFTER) },
-      remindedAt: null,
-      snoozedUntil: null,
-      scheduledFor: { gt: new Date(now.getTime() - NO_ANSWER_AFTER) },
-      patient: { medReminderEnabled: true },
-      medication: { status: "active", form: "oral" },
-    },
-    include: slotInclude,
-  });
-  for (const slot of groupBySlot(quiet)) {
-    const ids = slot.map((i) => i.id);
-    const claimed = await prisma.medicationIntake.updateMany({
-      where: { id: { in: ids }, remindedAt: null },
-      data: { remindedAt: now },
-    });
-    if (claimed.count === 0) continue;
-    // Only one live keyboard per slot: strip it from the first message.
-    await dropKeyboard(telegram, slot[0].patient.telegramId, slot[0].tgMessageId);
-    const messageId = await sendSlot(telegram, slot[0].patient, slot, true);
-    if (messageId) {
-      await prisma.medicationIntake.updateMany({ where: { id: { in: ids } }, data: { tgMessageId: messageId } });
-      stats.followUps++;
-    }
-  }
-
-  // 4. Close out old slots. Never-sent ones (reminders turned off, course
-  // stopped) are just dropped: there was nothing to answer.
+  // 3. Close out old slots. Never-sent ones (reminders turned off, course
+  // stopped) are just dropped: there was nothing to answer. Sent ones become
+  // no_answer; their message keeps its buttons, and a late tap still records.
   const cutoff = new Date(now.getTime() - NO_ANSWER_AFTER);
   await prisma.medicationIntake.deleteMany({
     where: { status: "pending", sentAt: null, scheduledFor: { lte: cutoff }, medication: { form: "oral" } },
   });
-  const stale = await prisma.medicationIntake.findMany({
+  const done = await prisma.medicationIntake.updateMany({
     where: { status: "pending", scheduledFor: { lte: cutoff }, medication: { form: "oral" } },
-    include: slotInclude,
+    data: { status: "no_answer", snoozedUntil: null },
   });
-  for (const slot of groupBySlot(stale)) {
-    const ids = slot.map((i) => i.id);
-    const done = await prisma.medicationIntake.updateMany({
-      where: { id: { in: ids }, status: "pending" },
-      data: { status: "no_answer", snoozedUntil: null },
-    });
-    stats.expired += done.count;
-    const time = formatLocalTime(slot[0].scheduledFor, slot[0].patient.timezone);
-    await dropKeyboard(
-      telegram,
-      slot[0].patient.telegramId,
-      slot[0].tgMessageId,
-      `Приём в ${time} без отметки. Если принимали, это можно отметить и сейчас в приложении.`
-    );
-  }
+  stats.expired = done.count;
 
   stats.depot = await runDepot(telegram, now);
   return stats;
@@ -442,11 +374,11 @@ function perDrugView(slot: { intakes: SlotIntake[]; time: string }) {
   const firstId = slot.intakes[0].id;
   const rows = slot.intakes.map((i) => [
     Markup.button.callback(`${MARK[i.status] ?? "◻️"} ${i.medication.name}`, `mi:t:${i.id}`),
-    Markup.button.callback("Пропустил", `mi:x:${i.id}`),
+    Markup.button.callback("Не принял", `mi:x:${i.id}`),
   ]);
   rows.push([Markup.button.callback("Готово", `mi:d:${firstId}`)]);
   const text =
-    `Приём в ${slot.time}. Нажмите на препарат, если приняли.\n\n` +
+    `Приём в ${slot.time}. Нажмите на препарат, если приняли, или «Не принял».\n\n` +
     slot.intakes.map((i) => `${MARK[i.status] ?? "◻️"} ${i.medication.name}, ${i.medication.dosage}`).join("\n");
   return { text, keyboard: Markup.inlineKeyboard(rows) };
 }
@@ -456,13 +388,15 @@ function summary(slot: { intakes: SlotIntake[]; time: string }) {
   const skipped = slot.intakes.filter((i) => i.status === "skipped").length;
   const total = slot.intakes.length;
   if (taken === total) return `✅ Записал: приём в ${slot.time}, всё принято.`;
-  if (skipped === total) return `Записал: приём в ${slot.time} пропущен.`;
+  if (skipped === total) return `Записал: приём в ${slot.time} не принят.`;
   const open = total - taken - skipped;
   return `Записал приём в ${slot.time}: принято ${taken} из ${total}${open ? `, без отметки ${open}` : ""}.`;
 }
 
 export function registerMedReminders(bot: Telegraf) {
-  // Whole slot: all taken / skipped / snooze / open per-drug view / done.
+  // Whole slot: all taken / not taken / open per-drug view / done. "z" is the
+  // old "in 30 minutes" button still sitting in earlier messages: snoozing is
+  // gone, so it just swaps in the current buttons.
   bot.action(/^mi:([aszod]):(\w+)$/, async (ctx) => {
     const [, act, id] = ctx.match;
     const slot = await loadSlot(id, String(ctx.from.id));
@@ -473,12 +407,8 @@ export function registerMedReminders(bot: Telegraf) {
     const ids = slot.intakes.map((i) => i.id);
 
     if (act === "z") {
-      await prisma.medicationIntake.updateMany({
-        where: { id: { in: ids }, status: "pending" },
-        data: { snoozedUntil: new Date(Date.now() + SNOOZE) },
-      });
-      await ctx.answerCbQuery();
-      return ctx.editMessageText(`Хорошо, напомню через 30 минут ⏰`);
+      await ctx.answerCbQuery("Откладывание убрали: отметьте, принимали ли");
+      return ctx.editMessageReplyMarkup(slotKeyboard(id, isTitrating(slot.intakes)).reply_markup);
     }
     if (act === "o") {
       await ctx.answerCbQuery();

@@ -205,6 +205,20 @@ export default function CareLinksPanel() {
       )}
 
       {links !== null && (
+        <Link href={withDevTelegramIdParam(`${base}/people`)} className="support-entry">
+          <span className="support-entry__icon" aria-hidden>
+            🤝
+          </span>
+          <span>
+            <span className="care-link-name">Близкие</span>
+            <span className="hint support-entry__desc">
+              Пусть родные видят, что вы на связи, и поддержат, если пропадёте
+            </span>
+          </span>
+        </Link>
+      )}
+
+      {links !== null && (
         <Link href={withDevTelegramIdParam(`${base}/profile`)} className="patient-profile-link">
           <span aria-hidden>⚙</span> Профиль и настройки
         </Link>

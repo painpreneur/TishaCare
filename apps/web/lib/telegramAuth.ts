@@ -62,6 +62,38 @@ export function verifyTelegramInitData(initData: string, botToken: string): Tele
   }
 }
 
+export interface ResolvedTelegramUser {
+  id: string;
+  /** Display name from Telegram ("Имя Фамилия"), or null when unknown. */
+  name: string | null;
+  username: string | null;
+}
+
+/**
+ * The Telegram user behind a Mini App request, whether or not they are a
+ * patient: from signature-checked initData, or the `X-Dev-Telegram-Id` header
+ * when `MINIAPP_DEV_BYPASS=1` (never on production). Supporter routes use this
+ * directly, since a supporter has no Patient row.
+ */
+export function resolveTelegramUser(req: NextRequest): ResolvedTelegramUser | null {
+  const initData = req.headers.get("x-telegram-init-data");
+  const botToken = process.env.TELEGRAM_BOT_TOKEN;
+  if (initData && botToken) {
+    const user = verifyTelegramInitData(initData, botToken);
+    if (user) {
+      const name = [user.first_name, user.last_name].filter(Boolean).join(" ") || null;
+      return { id: String(user.id), name, username: user.username ?? null };
+    }
+  }
+
+  if (!isProduction && process.env.MINIAPP_DEV_BYPASS === "1") {
+    const devId = req.headers.get("x-dev-telegram-id");
+    if (devId) return { id: devId, name: `Dev ${devId}`, username: null };
+  }
+
+  return null;
+}
+
 export interface MiniAppAuth {
   patientId: string;
   patientName: string;
@@ -81,19 +113,7 @@ export interface MiniAppAuth {
  * The same `/api/miniapp/*` routes therefore serve both the Mini App and /app.
  */
 export async function resolveMiniAppPatient(req: NextRequest): Promise<MiniAppAuth | null> {
-  let telegramId: string | null = null;
-
-  const initData = req.headers.get("x-telegram-init-data");
-  const botToken = process.env.TELEGRAM_BOT_TOKEN;
-  if (initData && botToken) {
-    const user = verifyTelegramInitData(initData, botToken);
-    if (user) telegramId = String(user.id);
-  }
-
-  if (!telegramId && !isProduction && process.env.MINIAPP_DEV_BYPASS === "1") {
-    const devId = req.headers.get("x-dev-telegram-id");
-    if (devId) telegramId = devId;
-  }
+  const telegramId = resolveTelegramUser(req)?.id ?? null;
 
   const patient = telegramId
     ? await prisma.patient.findUnique({ where: { telegramId } })

@@ -182,6 +182,7 @@ model Patient {
   sleepEntries       SleepEntry[]
   doctorNotes        DoctorNote[]
   diagnoses          PatientDiagnosis[]
+  supportLinks       SupportLink[]
 }
 
 // Structured diagnoses by ICD-10, edited with the anamnesis. `name` is stored,
@@ -641,4 +642,41 @@ model PlanItem {
 
   @@unique([encounterId, key])
   @@index([patientId, status])
+}
+
+// A close person (relative, partner, friend) the patient lets follow along.
+// The patient creates an invite, shares a one-time bot link
+// (t.me/<bot>?start=s_<token>); the first Telegram account to accept it is
+// bound and the token is cleared, so a forwarded link is dead. The supporter is
+// identified only by Telegram id: no Patient row is created for them.
+// `scope` decides what the supporter sees; "signal" = only whether the patient
+// has been checking in, never mood or any content.
+model SupportLink {
+  id                  String    @id @default(cuid())
+  patientId           String
+  // How the patient calls this person («Мама», «Аня»), shown only to the patient.
+  label               String
+  // Bound on accept. Name and username from Telegram, so the patient knows
+  // who actually opened the link.
+  supporterTelegramId String?
+  supporterName       String?
+  supporterUsername   String?
+  scope               String    @default("signal")
+  // invited -> active <-> paused; any -> revoked (instant, no cool-off).
+  status              String    @default("invited")
+  // sha256 of the raw token in the link; null once accepted or revoked.
+  inviteTokenHash     String?   @unique
+  inviteExpiresAt     DateTime?
+  // The patient ticked "I understand what this person will see" for this link.
+  consentAt           DateTime
+  acceptedAt          DateTime?
+  revokedAt           DateTime?
+  lastSeenAt          DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@index([supporterTelegramId])
 }

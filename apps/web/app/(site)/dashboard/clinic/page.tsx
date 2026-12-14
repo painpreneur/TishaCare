@@ -6,6 +6,7 @@ import { isClinicAdmin } from "@/lib/doctorRole";
 import { DOCTOR_VISIBLE_STATUSES } from "@/lib/careLink";
 import { clinicLicenseInactive } from "@/lib/license";
 import { listClinicInvites } from "@/lib/clinicInvite";
+import { getClinicRetention, RETENTION_WINDOWS, type RetentionFigure } from "@/lib/retention";
 import ClinicInvitePanel from "@/components/ClinicInvitePanel";
 import DoctorRoleControls from "@/components/DoctorRoleControls";
 import DoctorActivationControl from "@/components/DoctorActivationControl";
@@ -18,7 +19,7 @@ export default async function ClinicPage() {
   const clinicId = doctor.clinicId as string;
   const licenseInactive = clinicLicenseInactive(doctor);
 
-  const [doctors, invites] = await Promise.all([
+  const [doctors, invites, retention] = await Promise.all([
     prisma.doctor.findMany({
       where: { clinicId },
       // active (deactivatedAt IS NULL) first — Postgres sorts NULLs first on DESC
@@ -26,6 +27,7 @@ export default async function ClinicPage() {
       select: { id: true, name: true, email: true, role: true, deactivatedAt: true },
     }),
     listClinicInvites(clinicId),
+    getClinicRetention(clinicId),
   ]);
 
   const [patientCounts, deactivatedLinks] = await Promise.all([
@@ -80,6 +82,34 @@ export default async function ClinicPage() {
         </div>
       )}
 
+      {!clinicIsNew && (
+        <div className="panel">
+          <h3>Удержание пациентов</h3>
+          <div className="retention-tiles">
+            <RetentionTile
+              label="Активны сейчас"
+              figure={retention.activeNow}
+              note="делали записи за последние 7 дней"
+              empty="пока нет подключённых пациентов"
+            />
+            {RETENTION_WINDOWS.map((w) => (
+              <RetentionTile
+                key={w.key}
+                label={w.label}
+                figure={retention.cohorts[w.key]}
+                note={`делали записи с ${w.fromDay + 1} по ${w.toDay} день после подключения`}
+                empty={`появится, когда пройдёт ${w.toDay} дней с первого подключения`}
+              />
+            ))}
+          </div>
+          <p className="hint">
+            Запись: отметка настроения, запись сна или ответ на напоминание о лекарстве. Каждый
+            пациент считается с момента первого подключения к врачу клиники. Отключившиеся остаются
+            в расчёте, поэтому цифры не завышены.
+          </p>
+        </div>
+      )}
+
       <div className="panel">
         <h3>Врачи клиники ({doctors.length})</h3>
         <ul className="encounter-list">
@@ -100,6 +130,8 @@ export default async function ClinicPage() {
                   <span className="encounter-field-label">{d.email}</span>
                   {" · "}
                   пациентов: {countByDoctor.get(d.id) ?? 0}
+                  {(retention.byDoctor.get(d.id)?.eligible ?? 0) > 0 &&
+                    `, активны за 7 дней: ${retention.byDoctor.get(d.id)!.retained}`}
                 </p>
 
                 {!off && (
@@ -167,6 +199,39 @@ export default async function ClinicPage() {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function RetentionTile({
+  label,
+  figure,
+  note,
+  empty,
+}: {
+  label: string;
+  figure: RetentionFigure;
+  note: string;
+  empty: string;
+}) {
+  const pct = figure.eligible > 0 ? Math.round((figure.retained / figure.eligible) * 100) : null;
+  return (
+    <div className="retention-tile">
+      <span className="retention-tile__label">{label}</span>
+      {pct === null ? (
+        <>
+          <strong className="retention-tile__value is-empty">нет данных</strong>
+          <span className="retention-tile__note">{empty}</span>
+        </>
+      ) : (
+        <>
+          <strong className="retention-tile__value">{pct}%</strong>
+          <span className="retention-tile__count">
+            {figure.retained} из {figure.eligible}
+          </span>
+          <span className="retention-tile__note">{note}</span>
+        </>
+      )}
     </div>
   );
 }

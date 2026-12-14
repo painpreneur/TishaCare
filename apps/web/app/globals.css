@@ -4552,3 +4552,12 @@ table.responses td {
   color: #3a52d6;
   text-decoration: none;
 }
+
+/* clinic page: patient retention tiles */
+.retention-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.retention-tile { border: 1px solid #e2e6ec; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; }
+.retention-tile__label { font-size: 13px; color: #6b7684; }
+.retention-tile__value { font-size: 26px; line-height: 1.2; }
+.retention-tile__value.is-empty { font-size: 16px; font-weight: 500; color: #9aa4b2; }
+.retention-tile__count { font-size: 14px; color: #1c2530; }
+.retention-tile__note { font-size: 12px; color: #9aa4b2; line-height: 1.35; }

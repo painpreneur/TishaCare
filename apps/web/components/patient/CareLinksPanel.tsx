@@ -37,6 +37,23 @@ export default function CareLinksPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  // People this patient supports as a relative (Mini App only: a supporter is
+  // a Telegram account). Empty for most patients, then no card.
+  const [supporting, setSupporting] = useState<{ id: string; patientName: string }[]>([]);
+
+  useEffect(() => {
+    if (base !== "/miniapp") return;
+    let active = true;
+    fetch("/api/miniapp/support?lite=1", { headers: miniAppAuthHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active && Array.isArray(d?.people)) setSupporting(d.people);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [base]);
 
   const load = useCallback(() => {
     fetch("/api/miniapp/care-links", { headers: miniAppAuthHeaders() })
@@ -213,6 +230,20 @@ export default function CareLinksPanel() {
             <span className="care-link-name">Близкие</span>
             <span className="hint support-entry__desc">
               Пусть родные видят, что вы на связи, и поддержат, если пропадёте
+            </span>
+          </span>
+        </Link>
+      )}
+
+      {links !== null && supporting.length > 0 && (
+        <Link href={withDevTelegramIdParam("/miniapp/support")} className="support-entry">
+          <span className="support-entry__icon" aria-hidden>
+            💛
+          </span>
+          <span>
+            <span className="care-link-name">Вы поддерживаете</span>
+            <span className="hint support-entry__desc">
+              {supporting.map((p) => p.patientName).join(", ")}: посмотреть, как дела, и поддержать
             </span>
           </span>
         </Link>

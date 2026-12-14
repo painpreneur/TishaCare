@@ -4191,3 +4191,13 @@ table.responses td {
     font-size: max(16px, 1em) !important;
   }
 }
+
+/* «Мои близкие» for a supporter who is also a patient: way back to their app. */
+.support-back {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 6px 0;
+  font-size: 14px;
+  color: #3a52d6;
+  text-decoration: none;
+}

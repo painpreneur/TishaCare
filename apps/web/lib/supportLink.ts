@@ -402,6 +402,22 @@ export interface SupportedPerson {
 }
 
 /** Everyone this Telegram user supports, each at its scope. Marks them seen. */
+/**
+ * Just who this person supports, for the «Вы поддерживаете» card in the
+ * patient's own app. Unlike listSupportedPeople it reads no patient data and
+ * does not count as the supporter looking in (lastSeenAt stays).
+ */
+export async function listSupportedNames(
+  telegramId: string
+): Promise<{ id: string; patientName: string; paused: boolean }[]> {
+  const links = await prisma.supportLink.findMany({
+    where: { supporterTelegramId: telegramId, status: { in: ["active", "paused"] } },
+    orderBy: { acceptedAt: "asc" },
+    select: { id: true, status: true, patient: { select: { name: true } } },
+  });
+  return links.map((l) => ({ id: l.id, patientName: firstName(l.patient.name), paused: l.status === "paused" }));
+}
+
 export async function listSupportedPeople(telegramId: string): Promise<SupportedPerson[]> {
   const links = await prisma.supportLink.findMany({
     where: { supporterTelegramId: telegramId, status: { in: ["active", "paused"] } },

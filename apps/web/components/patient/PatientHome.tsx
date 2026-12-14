@@ -29,9 +29,6 @@ export default function PatientHome() {
     // router.replace would yank them off the page they moved to).
     let active = true;
 
-    window.Telegram?.WebApp?.ready();
-    window.Telegram?.WebApp?.expand();
-
     fetch("/api/miniapp/session", { headers: miniAppAuthHeaders() })
       .then((res) => {
         if (!res.ok) throw new Error();

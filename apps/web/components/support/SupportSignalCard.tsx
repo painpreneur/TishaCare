@@ -74,7 +74,7 @@ export default function SupportSignalCard({
             ))}
           </div>
           <p className="support-signal__legend">последние 7 дней, справа сегодня</p>
-          {person.history && <SupportHistory history={person.history} showMeds={person.hasMeds} />}
+          {person.history && <SupportHistory history={person.history} sleep={person.sleep} showMeds={person.hasMeds} />}
           {person.safetyPlan && (
             <details className="support-plan" open={preview || undefined}>
               <summary>План на трудный момент</summary>

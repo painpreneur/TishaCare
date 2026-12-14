@@ -88,6 +88,7 @@ function previewPerson(scope: SupportScope): SupportedPersonView {
           meds: extended ? PREVIEW_MEDS[i] : null,
         }))
       : null,
+    sleep: mood ? { usualHours: 7.5, recentHours: 7.3, recentNights: 2, state: "usual" } : null,
     hasMeds: extended,
     safetyPlan: extended
       ? {

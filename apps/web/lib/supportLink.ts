@@ -287,13 +287,12 @@ export async function acceptSupportInvite(token: string, who: SupporterIdentity)
     throw new SupportLinkError("Ссылка уже использована или устарела. Попросите прислать новую.", 410);
   }
 
-  await notifyPatientOfAccept(link.id, link.patientId, link.label, link.scope, who);
+  await notifyPatientOfAccept(link.patientId, link.label, link.scope, who);
   return { id: link.id, patientName: firstName(link.patient.name) };
 }
 
-/** Tells the patient who actually opened the link, with a one-tap «Отключить». */
+/** Tells the patient who actually opened the link, with a button to «Близкие» to switch it off. */
 async function notifyPatientOfAccept(
-  linkId: string,
   patientId: string,
   label: string,
   scope: string,
@@ -304,15 +303,15 @@ async function notifyPatientOfAccept(
     const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { telegramId: true } });
     if (!patient?.telegramId) return;
     const { bot } = await import("./bot");
-    const { Markup } = await import("telegraf");
+    const { openMiniAppKeyboard } = await import("@tishacare/bot-core");
     const whoLine = [who.name, who.username ? `@${who.username}` : null].filter(Boolean).join(", ");
     await bot.telegram.sendMessage(
       patient.telegramId,
       `${label} (${whoLine || "без имени в Telegram"}) принял(а) приглашение в TishaCare.\n\n` +
         `Уровень доступа «${SUPPORT_SCOPE_META[isSupportScope(scope) ? scope : "signal"].title}»: ` +
         `${SUPPORT_SCOPE_META[isSupportScope(scope) ? scope : "signal"].short}. Записи не видны.\n\n` +
-        "Если это не тот человек, отключите доступ:",
-      Markup.inlineKeyboard([Markup.button.callback("Отключить доступ", `sl:off:${linkId}`)])
+        "Если это не тот человек, зайдите в приложение и отключите доступ.",
+      openMiniAppKeyboard("/miniapp/people", "Открыть «Близкие»")
     );
   } catch (e) {
     console.error("support accept notification failed:", e);

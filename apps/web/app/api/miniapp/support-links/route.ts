@@ -1,12 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveConsentedPatient } from "@/lib/telegramAuth";
-import { SupportLinkError, createSupportInvite, listSupportLinks } from "@/lib/supportLink";
+import {
+  SupportLinkError,
+  createSupportInvite,
+  listSupportLinks,
+  listSupportMessagesForPatient,
+} from "@/lib/supportLink";
 
 // «Близкие», patient side: the people the patient has invited.
 export async function GET(req: NextRequest) {
   const auth = await resolveConsentedPatient(req);
   if (!auth) return NextResponse.json({ error: "Не авторизованы" }, { status: 401 });
-  return NextResponse.json({ links: await listSupportLinks(auth.patientId) });
+  // Opening «Близкие» marks the received «знаки поддержки» read.
+  const [links, messages] = await Promise.all([
+    listSupportLinks(auth.patientId),
+    listSupportMessagesForPatient(auth.patientId),
+  ]);
+  return NextResponse.json({ links, messages });
 }
 
 // New invite. Returns the one-time t.me link; only its hash is stored, so this

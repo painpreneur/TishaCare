@@ -4,6 +4,7 @@ import type { SupportedPerson } from "@/lib/supportLink";
 import { SAFETY_PLAN_FIELDS, SAFETY_PLAN_FIELD_LABEL } from "@/lib/safetyPlan";
 import { describeAlerts } from "@/lib/supportScope";
 import SupportHistory from "./SupportHistory";
+import SupportSendBox from "./SupportSendBox";
 
 // One supported person, at the link's scope. Always: did they check in today,
 // when last, seven dots for the past week (no streak counter, same rule as the
@@ -39,10 +40,12 @@ export default function SupportSignalCard({
   person,
   preview = false,
   onLeave,
+  onSend,
 }: {
   person: SupportedPersonView;
   preview?: boolean;
   onLeave?: () => void;
+  onSend?: (preset: string) => Promise<string | null>;
 }) {
   const s = person.signal;
   return (
@@ -86,6 +89,9 @@ export default function SupportSignalCard({
             </details>
           )}
         </>
+      )}
+      {!preview && onSend && person.status === "active" && person.messages && (
+        <SupportSendBox patientName={person.patientName} messages={person.messages} onSend={onSend} />
       )}
       {!preview && describeAlerts(person.alerts).length > 0 && (
         <p className="hint" style={{ marginTop: 10 }}>

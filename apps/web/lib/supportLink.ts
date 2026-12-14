@@ -2,7 +2,9 @@ import { createHash, randomBytes } from "crypto";
 import { prisma } from "@tishacare/db";
 import {
   SUPPORT_HISTORY_DAYS,
+  SUPPORT_MESSAGES_PER_DAY,
   SUPPORT_SCOPE_META,
+  presetByKey,
   isSupportScope,
   normalizeAlerts,
   scopeIncludes,
@@ -81,6 +83,28 @@ function firstName(name: string): string {
 
 // ---------------------------------------------------------------- patient side
 
+/** The patient's recent «знаки поддержки», newest first. Marks them read. */
+export async function listSupportMessagesForPatient(patientId: string) {
+  const messages = await prisma.supportMessage.findMany({
+    where: { link: { patientId, status: { not: "revoked" } } },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+    include: { link: { select: { label: true } } },
+  });
+  const unread = messages.filter((m) => !m.readAt).map((m) => m.id);
+  if (unread.length) {
+    await prisma.supportMessage.updateMany({ where: { id: { in: unread } }, data: { readAt: new Date() } });
+  }
+  return messages.map((m) => ({
+    id: m.id,
+    from: m.link.label,
+    preset: m.preset,
+    createdAt: m.createdAt,
+    isNew: !m.readAt,
+    thanked: Boolean(m.thankedAt),
+  }));
+}
+
 export async function listSupportLinks(patientId: string) {
   const links = await prisma.supportLink.findMany({
     where: { patientId, status: { not: "revoked" } },
@@ -99,6 +123,7 @@ export async function listSupportLinks(patientId: string) {
     acceptedAt: l.acceptedAt,
     lastSeenAt: l.lastSeenAt,
     alerts: alertsOf(l),
+    messagesEnabled: l.messagesEnabled,
   }));
 }
 
@@ -134,13 +159,13 @@ export async function createSupportInvite(
   return { id: link.id, url: await supportInviteUrl(t.token), expiresAt: t.expiresAt };
 }
 
-export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue" | "scope";
+export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue" | "scope" | "messages";
 
 export async function actOnSupportLink(
   patientId: string,
   id: string,
   action: SupportPatientAction,
-  opts: { scope?: unknown; consent?: boolean; alerts?: unknown } = {}
+  opts: { scope?: unknown; consent?: boolean; alerts?: unknown; enabled?: unknown } = {}
 ) {
   const link = await prisma.supportLink.findFirst({ where: { id, patientId } });
   if (!link || link.status === "revoked") throw new SupportLinkError("Приглашение не найдено", 404);
@@ -156,6 +181,9 @@ export async function actOnSupportLink(
       return {};
     case "revoke":
       await revokeSupportLink(id);
+      return {};
+    case "messages":
+      await prisma.supportLink.update({ where: { id }, data: { messagesEnabled: opts.enabled === true } });
       return {};
     case "scope": {
       if (!isSupportScope(opts.scope)) throw new SupportLinkError("Неизвестный уровень доступа");
@@ -331,6 +359,12 @@ export interface SupportedPerson {
   history: SupportHistoryDay[] | null;
   /** "extended": whether any meds data exists, so an empty row can be hidden. */
   hasMeds: boolean;
+  /** «Знаки поддержки» this supporter can send; null when they can't (paused, or turned off). */
+  messages: {
+    sentToday: number;
+    limit: number;
+    recent: { preset: string; createdAt: string; thanked: boolean }[];
+  } | null;
   /** Which bot messages this supporter gets; the patient chose them. */
   alerts: SupportAlerts;
   /** "extended": the patient's own safety plan, null if not filled. */
@@ -362,6 +396,7 @@ async function buildSupportedPerson(l: {
   alertNoCheckinDays: number | null;
   alertLowMood: boolean;
   alertMissedMeds: boolean;
+  messagesEnabled: boolean;
   patient: { name: string; timezone: string };
 }): Promise<SupportedPerson> {
   const scope: SupportScope = isSupportScope(l.scope) ? l.scope : "signal";
@@ -370,6 +405,7 @@ async function buildSupportedPerson(l: {
     patientName: firstName(l.patient.name),
     scope,
     alerts: normalizeAlerts(scope, alertsOf(l)),
+    messages: null,
     history: null,
     hasMeds: false,
     safetyPlan: null,
@@ -378,6 +414,7 @@ async function buildSupportedPerson(l: {
 
   const tz = l.patient.timezone;
   const now = new Date();
+  const messages = l.messagesEnabled ? await supporterMessages(l.id, now) : null;
   const showMood = scopeIncludes(scope, "mood");
   const showExtended = scopeIncludes(scope, "extended");
   const windowDays = showMood ? Math.max(SUPPORT_HISTORY_DAYS, SIGNAL_DAYS) : SIGNAL_DAYS;
@@ -423,7 +460,7 @@ async function buildSupportedPerson(l: {
     days,
   };
 
-  if (!showMood) return { ...base, status: "active", signal };
+  if (!showMood) return { ...base, status: "active", signal, messages };
 
   const byDay = new Map<string, typeof recent>();
   for (const c of recent) {
@@ -466,10 +503,64 @@ async function buildSupportedPerson(l: {
     ...base,
     status: "active",
     signal,
+    messages,
     history,
     hasMeds: showExtended && (intakes.length > 0 || history.some((h) => h.meds != null)),
     safetyPlan: showExtended && planFilled ? plan : null,
   };
+}
+
+async function supporterMessages(linkId: string, now: Date) {
+  const [sentToday, recent] = await Promise.all([
+    prisma.supportMessage.count({ where: { linkId, createdAt: { gte: new Date(now.getTime() - DAY_MS) } } }),
+    prisma.supportMessage.findMany({ where: { linkId }, orderBy: { createdAt: "desc" }, take: 5 }),
+  ]);
+  return {
+    sentToday,
+    limit: SUPPORT_MESSAGES_PER_DAY,
+    recent: recent.map((m) => ({ preset: m.preset, createdAt: m.createdAt.toISOString(), thanked: Boolean(m.thankedAt) })),
+  };
+}
+
+/**
+ * A supporter sends a «знак поддержки». Only a ready-made phrase, only on an
+ * active link the patient hasn't muted, at most SUPPORT_MESSAGES_PER_DAY a day.
+ * The patient gets it in the bot with a «Спасибо» button.
+ */
+export async function sendSupportMessage(telegramId: string, linkId: string, presetKey: string) {
+  const preset = presetByKey(presetKey);
+  if (!preset) throw new SupportLinkError("Неизвестная фраза");
+  const link = await prisma.supportLink.findFirst({
+    where: { id: linkId, supporterTelegramId: telegramId, status: "active" },
+    include: { patient: { select: { telegramId: true } } },
+  });
+  if (!link) throw new SupportLinkError("Не найдено", 404);
+  if (!link.messagesEnabled) throw new SupportLinkError("Сейчас сообщения не принимаются", 403);
+
+  const sentToday = await prisma.supportMessage.count({
+    where: { linkId, createdAt: { gte: new Date(Date.now() - DAY_MS) } },
+  });
+  if (sentToday >= SUPPORT_MESSAGES_PER_DAY) {
+    throw new SupportLinkError("На сегодня достаточно, этого уже много значит. Завтра можно снова.", 429);
+  }
+
+  const message = await prisma.supportMessage.create({ data: { linkId, preset: preset.key } });
+
+  if (process.env.TELEGRAM_BOT_TOKEN && link.patient.telegramId) {
+    try {
+      const { bot } = await import("./bot");
+      const { Markup } = await import("telegraf");
+      await bot.telegram.sendMessage(
+        link.patient.telegramId,
+        `${preset.emoji} ${link.label}: «${preset.text}»`,
+        Markup.inlineKeyboard([Markup.button.callback("❤️ Спасибо", `sm:thx:${message.id}`)])
+      );
+    } catch (e) {
+      // The message is saved and shows on «Близкие»; a failed push is not an error.
+      console.error("support message push failed:", e);
+    }
+  }
+  return { id: message.id };
 }
 
 /** The supporter stops following someone themselves. */

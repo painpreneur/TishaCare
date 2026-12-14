@@ -684,6 +684,11 @@ model SupportLink {
   alertLowMoodSentAt    DateTime?
   alertMissedMedsSentAt DateTime?
 
+  // Знаки поддержки (stage 4): the supporter can send a ready-made warm phrase;
+  // the patient can turn receiving them off per person.
+  messagesEnabled       Boolean   @default(true)
+  messages              SupportMessage[]
+
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -691,4 +696,22 @@ model SupportLink {
 
   @@index([patientId])
   @@index([supporterTelegramId])
+}
+
+// A «знак поддержки» from a supporter to the patient: one of the ready-made
+// phrases in apps/web/lib/supportScope.ts (SUPPORT_PRESETS), never free text,
+// so a relative cannot send pressure or blame through it. Delivered to the
+// patient by the bot with a «Спасибо» button (thankedAt), and listed on the
+// patient's «Близкие» screen (readAt).
+model SupportMessage {
+  id        String    @id @default(cuid())
+  linkId    String
+  preset    String
+  createdAt DateTime  @default(now())
+  readAt    DateTime?
+  thankedAt DateTime?
+
+  link SupportLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId, createdAt])
 }

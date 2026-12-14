@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Script from "next/script";
 import PatientShell from "@/components/patient/PatientShell";
+import TelegramViewport from "@/components/miniapp/TelegramViewport";
 import "../globals.css";
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function MiniAppLayout({ children }: { children: React.ReactNode 
           src="https://telegram.org/js/telegram-web-app.js"
           strategy="beforeInteractive"
         />
+        <TelegramViewport />
         <div className="miniapp">
           <div className="miniapp-page">
             <PatientShell>{children}</PatientShell>

@@ -366,7 +366,7 @@ const MARK: Record<string, string> = { taken: "✅", skipped: "✖️", pending:
 async function loadSlot(intakeId: string, telegramId: string) {
   const first = await prisma.medicationIntake.findUnique({
     where: { id: intakeId },
-    include: { patient: { select: { telegramId: true, timezone: true } } },
+    include: { patient: { select: { telegramId: true, timezone: true, medReminderDiscreet: true } } },
   });
   if (!first || first.patient.telegramId !== telegramId) return null;
   const intakes = await prisma.medicationIntake.findMany({
@@ -374,7 +374,7 @@ async function loadSlot(intakeId: string, telegramId: string) {
     include: { medication: { select: { name: true, dosage: true, titrationSteps: true } } },
     orderBy: { medication: { name: "asc" } },
   });
-  return { intakes, time: formatLocalTime(first.scheduledFor, first.patient.timezone) };
+  return { intakes, patient: first.patient, time: formatLocalTime(first.scheduledFor, first.patient.timezone) };
 }
 
 function answer(ids: string[], status: "taken" | "skipped") {
@@ -391,7 +391,7 @@ function perDrugView(slot: { intakes: SlotIntake[]; time: string }) {
     Markup.button.callback(`${MARK[i.status] ?? "◻️"} ${i.medication.name}`, `mi:t:${i.id}`),
     Markup.button.callback("Не принял", `mi:x:${i.id}`),
   ]);
-  rows.push([Markup.button.callback("Готово", `mi:d:${firstId}`)]);
+  rows.push([Markup.button.callback("← Назад", `mi:b:${firstId}`), Markup.button.callback("Готово", `mi:d:${firstId}`)]);
   const text =
     `Приём в ${slot.time}. Нажмите на препарат, если приняли, или «Не принял».\n\n` +
     slot.intakes.map((i) => `${MARK[i.status] ?? "◻️"} ${i.medication.name}, ${i.medication.dosage}`).join("\n");
@@ -409,10 +409,10 @@ function summary(slot: { intakes: SlotIntake[]; time: string }) {
 }
 
 export function registerMedReminders(bot: Telegraf) {
-  // Whole slot: all taken / not taken / open per-drug view / done. "z" is the
-  // old "in 30 minutes" button still sitting in earlier messages: snoozing is
-  // gone, so it just swaps in the current buttons.
-  bot.action(/^mi:([aszod]):(\w+)$/, async (ctx) => {
+  // Whole slot: all taken / not taken / open per-drug view / back from it /
+  // done. "z" is the old "in 30 minutes" button still sitting in earlier
+  // messages: snoozing is gone, so it just swaps in the current buttons.
+  bot.action(/^mi:([aszodb]):(\w+)$/, async (ctx) => {
     const [, act, id] = ctx.match;
     const slot = await loadSlot(id, String(ctx.from.id));
     if (!slot) {
@@ -429,6 +429,12 @@ export function registerMedReminders(bot: Telegraf) {
       await ctx.answerCbQuery();
       const view = perDrugView(slot);
       return ctx.editMessageText(view.text, view.keyboard);
+    }
+    if (act === "b") {
+      // Back to the reminder as sent: marks made one by one stay, and the
+      // patient can still answer for the whole slot or leave it for later.
+      await ctx.answerCbQuery();
+      return ctx.editMessageText(slotText(slot.patient, slot.intakes), slotKeyboard(id, isTitrating(slot.intakes)));
     }
     if (act === "a" || act === "s") {
       await answer(ids, act === "a" ? "taken" : "skipped");

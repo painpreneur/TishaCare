@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { miniAppAuthHeaders, withDevTelegramIdParam } from "@/lib/miniappClient";
 import SupportGuide from "./SupportGuide";
+import { SUPPORT_NEVER_VISIBLE, isSupportScope, scopeSees, type SupportScope } from "@/lib/supportScope";
 
 // /miniapp/support/accept?t=<token>: opened from the bot's «Открыть
 // приглашение» button. Shows whose invite it is and what will be visible;
@@ -20,6 +21,7 @@ function SupportAcceptInner() {
   const router = useRouter();
   const token = useSearchParams().get("t") ?? "";
   const [patientName, setPatientName] = useState<string | null>(null);
+  const [scope, setScope] = useState<SupportScope>("signal");
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
 
@@ -33,7 +35,10 @@ function SupportAcceptInner() {
       .then(async (r) => {
         const d = await r.json().catch(() => ({}));
         if (!active) return;
-        if (r.ok) setPatientName(d.patientName);
+        if (r.ok) {
+          setPatientName(d.patientName);
+          if (isSupportScope(d.scope)) setScope(d.scope);
+        }
         else setError(d.error || "Откройте приглашение через бота TishaCare.");
       })
       .catch(() => active && setError("Не удалось открыть приглашение"));
@@ -86,13 +91,12 @@ function SupportAcceptInner() {
         </p>
         <p style={{ marginTop: 12 }}>Вы будете видеть:</p>
         <ul className="support-guide">
-          <li>делал(а) ли {patientName} отметку сегодня;</li>
-          <li>когда была последняя отметка;</li>
-          <li>в какие из последних 7 дней были отметки.</li>
+          {scopeSees(scope).map((item) => (
+            <li key={item}>{item}</li>
+          ))}
         </ul>
         <p className="hint">
-          Настроение, записи, лекарства и общение с врачом вам не видны. {patientName} может приостановить или
-          отключить доступ в любой момент.
+          {SUPPORT_NEVER_VISIBLE} {patientName} может изменить, приостановить или отключить доступ в любой момент.
         </p>
         <button className="btn-primary btn-block" onClick={accept} disabled={accepting} style={{ marginTop: 12 }}>
           {accepting ? "Принимаем..." : "Принять приглашение"}

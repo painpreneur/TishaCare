@@ -17,7 +17,12 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => ({}));
   try {
-    const invite = await createSupportInvite(auth.patientId, String(body.label ?? ""), body.consent === true);
+    const invite = await createSupportInvite(
+      auth.patientId,
+      String(body.label ?? ""),
+      body.consent === true,
+      body.scope ?? "signal"
+    );
     return NextResponse.json(invite);
   } catch (e) {
     if (e instanceof SupportLinkError) return NextResponse.json({ error: e.message }, { status: e.httpStatus });

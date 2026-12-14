@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { resolveConsentedPatient } from "@/lib/telegramAuth";
 import { SupportLinkError, actOnSupportLink, type SupportPatientAction } from "@/lib/supportLink";
 
-const ACTIONS: SupportPatientAction[] = ["pause", "resume", "revoke", "reissue"];
+const ACTIONS: SupportPatientAction[] = ["pause", "resume", "revoke", "reissue", "scope"];
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const auth = await resolveConsentedPatient(req);
@@ -13,7 +13,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   if (!ACTIONS.includes(action)) return NextResponse.json({ error: "Неизвестное действие" }, { status: 400 });
 
   try {
-    return NextResponse.json({ ok: true, ...(await actOnSupportLink(auth.patientId, params.id, action)) });
+    return NextResponse.json({ ok: true, ...(await actOnSupportLink(auth.patientId, params.id, action, {
+      scope: body.scope,
+      consent: body.consent === true,
+    })) });
   } catch (e) {
     if (e instanceof SupportLinkError) return NextResponse.json({ error: e.message }, { status: e.httpStatus });
     throw e;

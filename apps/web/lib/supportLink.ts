@@ -1,11 +1,20 @@
 import { createHash, randomBytes } from "crypto";
 import { prisma } from "@tishacare/db";
+import {
+  SUPPORT_HISTORY_DAYS,
+  SUPPORT_SCOPE_META,
+  isSupportScope,
+  scopeIncludes,
+  type SupportScope,
+} from "./supportScope";
 
 // «Близкие»: a patient lets a relative or friend follow along. The patient
 // creates an invite and shares a one-time bot link; the first Telegram account
-// that accepts it is bound and the token is cleared. Stage 1 has one scope,
-// "signal": the supporter sees only whether the patient has been checking in,
-// never mood, notes or any other content. See SupportLink in schema.prisma.
+// that accepts it is bound and the token is cleared. What the supporter sees is
+// the link's scope (lib/supportScope.ts): "signal" (only whether the patient
+// checks in), "mood" (+ mood and sleep), "extended" (+ meds taken or not, and
+// the safety plan). Never notes, tags, thoughts or drug names. The filtering is
+// here, on the server: the supporter API returns nothing beyond the scope.
 
 export const SUPPORT_INVITE_TTL_HOURS = 72;
 export const MAX_SUPPORT_LINKS = 10;
@@ -82,9 +91,15 @@ export async function listSupportLinks(patientId: string) {
   }));
 }
 
-export async function createSupportInvite(patientId: string, rawLabel: string, consent: boolean) {
+export async function createSupportInvite(
+  patientId: string,
+  rawLabel: string,
+  consent: boolean,
+  scope: unknown = "signal"
+) {
   const label = rawLabel.trim().slice(0, 40);
   if (!label) throw new SupportLinkError("Напишите, кого вы приглашаете");
+  if (!isSupportScope(scope)) throw new SupportLinkError("Неизвестный уровень доступа");
   if (!consent) throw new SupportLinkError("Подтвердите, что понимаете, что увидит близкий");
 
   const count = await prisma.supportLink.count({ where: { patientId, status: { not: "revoked" } } });
@@ -97,6 +112,7 @@ export async function createSupportInvite(patientId: string, rawLabel: string, c
     data: {
       patientId,
       label,
+      scope,
       inviteTokenHash: t.hash,
       inviteExpiresAt: t.expiresAt,
       consentAt: new Date(),
@@ -105,9 +121,14 @@ export async function createSupportInvite(patientId: string, rawLabel: string, c
   return { id: link.id, url: await supportInviteUrl(t.token), expiresAt: t.expiresAt };
 }
 
-export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue";
+export type SupportPatientAction = "pause" | "resume" | "revoke" | "reissue" | "scope";
 
-export async function actOnSupportLink(patientId: string, id: string, action: SupportPatientAction) {
+export async function actOnSupportLink(
+  patientId: string,
+  id: string,
+  action: SupportPatientAction,
+  opts: { scope?: unknown; consent?: boolean } = {}
+) {
   const link = await prisma.supportLink.findFirst({ where: { id, patientId } });
   if (!link || link.status === "revoked") throw new SupportLinkError("Приглашение не найдено", 404);
 
@@ -123,6 +144,20 @@ export async function actOnSupportLink(patientId: string, id: string, action: Su
     case "revoke":
       await revokeSupportLink(id);
       return {};
+    case "scope": {
+      if (!isSupportScope(opts.scope)) throw new SupportLinkError("Неизвестный уровень доступа");
+      // Widening needs the same "I understand what they will see" as the
+      // invite; narrowing never does. consentAt records the latest widening.
+      const widening = !scopeIncludes(link.scope, opts.scope);
+      if (widening && opts.consent !== true) {
+        throw new SupportLinkError("Подтвердите, что понимаете, что увидит близкий");
+      }
+      await prisma.supportLink.update({
+        where: { id },
+        data: { scope: opts.scope, ...(widening ? { consentAt: new Date() } : {}) },
+      });
+      return {};
+    }
     case "reissue": {
       if (link.status !== "invited") throw new SupportLinkError("Приглашение уже принято");
       const t = newToken();
@@ -204,12 +239,18 @@ export async function acceptSupportInvite(token: string, who: SupporterIdentity)
     throw new SupportLinkError("Ссылка уже использована или устарела. Попросите прислать новую.", 410);
   }
 
-  await notifyPatientOfAccept(link.id, link.patientId, link.label, who);
+  await notifyPatientOfAccept(link.id, link.patientId, link.label, link.scope, who);
   return { id: link.id, patientName: firstName(link.patient.name) };
 }
 
 /** Tells the patient who actually opened the link, with a one-tap «Отключить». */
-async function notifyPatientOfAccept(linkId: string, patientId: string, label: string, who: SupporterIdentity) {
+async function notifyPatientOfAccept(
+  linkId: string,
+  patientId: string,
+  label: string,
+  scope: string,
+  who: SupporterIdentity
+) {
   if (!process.env.TELEGRAM_BOT_TOKEN) return;
   try {
     const patient = await prisma.patient.findUnique({ where: { id: patientId }, select: { telegramId: true } });
@@ -220,7 +261,8 @@ async function notifyPatientOfAccept(linkId: string, patientId: string, label: s
     await bot.telegram.sendMessage(
       patient.telegramId,
       `${label} (${whoLine || "без имени в Telegram"}) принял(а) приглашение в TishaCare.\n\n` +
-        "Теперь этот человек видит только, делали ли вы отметки. Настроение и записи не видны.\n\n" +
+        `Уровень доступа «${SUPPORT_SCOPE_META[isSupportScope(scope) ? scope : "signal"].title}»: ` +
+        `${SUPPORT_SCOPE_META[isSupportScope(scope) ? scope : "signal"].short}. Записи не видны.\n\n` +
         "Если это не тот человек, отключите доступ:",
       Markup.inlineKeyboard([Markup.button.callback("Отключить доступ", `sl:off:${linkId}`)])
     );
@@ -237,10 +279,31 @@ function dayKey(d: Date, timeZone: string): string {
   }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The last `n` calendar days in the patient's zone, oldest first, today last. */
+function lastDays(n: number, now: Date, tz: string): string[] {
+  return Array.from({ length: n }, (_, i) => dayKey(new Date(now.getTime() - (n - 1 - i) * DAY_MS), tz));
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
+export interface SupportHistoryDay {
+  date: string;
+  /** Mean of the day's check-ins, -2..+2; null without a check-in. */
+  mood: number | null;
+  moodMin: number | null;
+  moodMax: number | null;
+  sleepHours: number | null;
+  /** "yes" | "partial" | "no" | null; only at the extended scope. */
+  meds: string | null;
+}
+
 export interface SupportedPerson {
   id: string;
   patientName: string;
   status: "active" | "paused";
+  scope: SupportScope;
   /** Null when paused: no data at all is shown then. */
   signal: {
     checkedInToday: boolean;
@@ -248,9 +311,15 @@ export interface SupportedPerson {
     /** Oldest first, today last: did the patient check in on that day. */
     days: { date: string; checkedIn: boolean }[];
   } | null;
+  /** "mood" and above: the last SUPPORT_HISTORY_DAYS days. */
+  history: SupportHistoryDay[] | null;
+  /** "extended": whether any meds data exists, so an empty row can be hidden. */
+  hasMeds: boolean;
+  /** "extended": the patient's own safety plan, null if not filled. */
+  safetyPlan: { warningSigns: string | null; copingSteps: string | null; contacts: string | null } | null;
 }
 
-/** Everyone this Telegram user supports, with the "signal" view. Marks them seen. */
+/** Everyone this Telegram user supports, each at its scope. Marks them seen. */
 export async function listSupportedPeople(telegramId: string): Promise<SupportedPerson[]> {
   const links = await prisma.supportLink.findMany({
     where: { supporterTelegramId: telegramId, status: { in: ["active", "paused"] } },
@@ -264,42 +333,121 @@ export async function listSupportedPeople(telegramId: string): Promise<Supported
     data: { lastSeenAt: new Date() },
   });
 
+  return Promise.all(links.map((l) => buildSupportedPerson(l)));
+}
+
+async function buildSupportedPerson(l: {
+  id: string;
+  patientId: string;
+  status: string;
+  scope: string;
+  patient: { name: string; timezone: string };
+}): Promise<SupportedPerson> {
+  const scope: SupportScope = isSupportScope(l.scope) ? l.scope : "signal";
+  const base = {
+    id: l.id,
+    patientName: firstName(l.patient.name),
+    scope,
+    history: null,
+    hasMeds: false,
+    safetyPlan: null,
+  };
+  if (l.status === "paused") return { ...base, status: "paused", signal: null };
+
+  const tz = l.patient.timezone;
   const now = new Date();
-  const since = new Date(now.getTime() - (SIGNAL_DAYS + 1) * 24 * 60 * 60 * 1000);
+  const showMood = scopeIncludes(scope, "mood");
+  const showExtended = scopeIncludes(scope, "extended");
+  const windowDays = showMood ? Math.max(SUPPORT_HISTORY_DAYS, SIGNAL_DAYS) : SIGNAL_DAYS;
+  const since = new Date(now.getTime() - (windowDays + 1) * DAY_MS);
 
-  return Promise.all(
-    links.map(async (l): Promise<SupportedPerson> => {
-      const base = { id: l.id, patientName: firstName(l.patient.name) };
-      if (l.status === "paused") return { ...base, status: "paused", signal: null };
-
-      const tz = l.patient.timezone;
-      const [recent, last] = await Promise.all([
-        prisma.checkIn.findMany({
+  // Select only the columns the scope allows: notes and tags are never read.
+  const [recent, last, sleep, intakes, plan] = await Promise.all([
+    prisma.checkIn.findMany({
+      where: { patientId: l.patientId, date: { gte: since } },
+      select: { date: true, mood: showMood, sleepHours: showMood, medsStatus: showExtended },
+      orderBy: { date: "asc" },
+    }),
+    prisma.checkIn.findFirst({
+      where: { patientId: l.patientId },
+      orderBy: { date: "desc" },
+      select: { date: true },
+    }),
+    showMood
+      ? prisma.sleepEntry.findMany({
           where: { patientId: l.patientId, date: { gte: since } },
-          select: { date: true },
-        }),
-        prisma.checkIn.findFirst({
+          select: { date: true, hours: true },
+        })
+      : Promise.resolve([]),
+    showExtended
+      ? prisma.medicationIntake.findMany({
+          where: { patientId: l.patientId, scheduledFor: { gte: since, lte: now } },
+          select: { scheduledFor: true, status: true },
+        })
+      : Promise.resolve([]),
+    showExtended
+      ? prisma.safetyPlan.findUnique({
           where: { patientId: l.patientId },
-          orderBy: { date: "desc" },
-          select: { date: true },
-        }),
-      ]);
-      const marked = new Set(recent.map((c) => dayKey(c.date, tz)));
-      const days = Array.from({ length: SIGNAL_DAYS }, (_, i) => {
-        const date = dayKey(new Date(now.getTime() - (SIGNAL_DAYS - 1 - i) * 24 * 60 * 60 * 1000), tz);
-        return { date, checkedIn: marked.has(date) };
-      });
-      return {
-        ...base,
-        status: "active",
-        signal: {
-          checkedInToday: days[days.length - 1].checkedIn,
-          lastCheckInAt: last?.date.toISOString() ?? null,
-          days,
-        },
-      };
-    })
-  );
+          select: { warningSigns: true, copingSteps: true, contacts: true },
+        })
+      : Promise.resolve(null),
+  ]);
+
+  const marked = new Set(recent.map((c) => dayKey(c.date, tz)));
+  const days = lastDays(SIGNAL_DAYS, now, tz).map((date) => ({ date, checkedIn: marked.has(date) }));
+  const signal = {
+    checkedInToday: days[days.length - 1].checkedIn,
+    lastCheckInAt: last?.date.toISOString() ?? null,
+    days,
+  };
+
+  if (!showMood) return { ...base, status: "active", signal };
+
+  const byDay = new Map<string, typeof recent>();
+  for (const c of recent) {
+    const k = dayKey(c.date, tz);
+    byDay.set(k, [...(byDay.get(k) ?? []), c]);
+  }
+  // SleepEntry.date is the calendar date of the morning, stored at UTC midnight.
+  const diary = new Map(sleep.map((s) => [s.date.toISOString().slice(0, 10), s.hours]));
+  const doses = new Map<string, { taken: number; skipped: number }>();
+  for (const i of intakes) {
+    if (i.status !== "taken" && i.status !== "skipped") continue; // unanswered = no data
+    const k = dayKey(i.scheduledFor, tz);
+    const d = doses.get(k) ?? { taken: 0, skipped: 0 };
+    d[i.status] += 1;
+    doses.set(k, d);
+  }
+
+  const history: SupportHistoryDay[] = lastDays(SUPPORT_HISTORY_DAYS, now, tz).map((date) => {
+    const rows = byDay.get(date) ?? [];
+    const moods = rows.map((r) => r.mood).filter((m): m is number => typeof m === "number");
+    const checkinSleep = rows.map((r) => r.sleepHours).filter((h): h is number => typeof h === "number");
+    let meds: string | null = null;
+    if (showExtended) {
+      const d = doses.get(date);
+      if (d) meds = d.skipped === 0 ? "yes" : d.taken === 0 ? "no" : "partial";
+      else meds = [...rows].reverse().find((r) => r.medsStatus)?.medsStatus ?? null;
+    }
+    return {
+      date,
+      mood: moods.length ? round1(moods.reduce((a, b) => a + b, 0) / moods.length) : null,
+      moodMin: moods.length ? Math.min(...moods) : null,
+      moodMax: moods.length ? Math.max(...moods) : null,
+      sleepHours: diary.get(date) ?? (checkinSleep.length ? checkinSleep[checkinSleep.length - 1] : null),
+      meds,
+    };
+  });
+
+  const planFilled = plan && (plan.warningSigns || plan.copingSteps || plan.contacts);
+  return {
+    ...base,
+    status: "active",
+    signal,
+    history,
+    hasMeds: showExtended && (intakes.length > 0 || history.some((h) => h.meds != null)),
+    safetyPlan: showExtended && planFilled ? plan : null,
+  };
 }
 
 /** The supporter stops following someone themselves. */

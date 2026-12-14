@@ -3,16 +3,27 @@
 import { useCallback, useEffect, useState } from "react";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import BackLink from "@/components/miniapp/BackLink";
-import SupportSignalCard from "@/components/support/SupportSignalCard";
+import SupportSignalCard, { type SupportedPersonView } from "@/components/support/SupportSignalCard";
+import {
+  SUPPORT_HISTORY_DAYS,
+  SUPPORT_NEVER_VISIBLE,
+  SUPPORT_SCOPES,
+  SUPPORT_SCOPE_META,
+  scopeIncludes,
+  scopeSees,
+  type SupportScope,
+} from "@/lib/supportScope";
 
 // «Близкие», patient side (/miniapp/people, /app/people): invite a relative or
-// friend by a one-time Telegram link, see who accepted, pause or turn off.
-// Stage 1: the supporter sees only whether the patient checks in.
+// friend by a one-time Telegram link at a chosen level of access, see who
+// accepted, change the level, pause or turn off. Each level shows a preview of
+// exactly what the supporter will see, built from made-up data.
 
 interface Link {
   id: string;
   label: string;
   status: "invited" | "active" | "paused";
+  scope: SupportScope;
   supporterName: string | null;
   supporterUsername: string | null;
   inviteExpired: boolean;
@@ -27,13 +38,93 @@ interface FreshInvite {
   expiresAt: string;
 }
 
-const PREVIEW_DAYS = [true, true, false, true, true, true, false].map((checkedIn, i) => ({
-  date: String(i),
-  checkedIn,
-}));
+const DAY = 24 * 60 * 60 * 1000;
+const PREVIEW_SIGNAL = [true, true, false, true, true, true, false];
+const PREVIEW_MOOD = [0, 1, 0.5, null, 0, -0.5, -1, -1, null, 0, 0.5, 0, 1, null];
+const PREVIEW_SLEEP = [7.5, 8, 7, null, 6.5, 6, 5, 5.5, null, 7, 8, 7.5, 7, null];
+const PREVIEW_MEDS = ["yes", "yes", "yes", null, "yes", "partial", "no", "yes", null, "yes", "yes", "yes", "yes", null];
+
+function previewPerson(scope: SupportScope): SupportedPersonView {
+  const now = Date.now();
+  const iso = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString().slice(0, 10);
+  const mood = scopeIncludes(scope, "mood");
+  const extended = scopeIncludes(scope, "extended");
+  return {
+    id: "preview",
+    patientName: "Вы",
+    status: "active",
+    scope,
+    signal: {
+      checkedInToday: false,
+      lastCheckInAt: new Date(now - 26 * 60 * 60 * 1000).toISOString(),
+      days: PREVIEW_SIGNAL.map((checkedIn, i) => ({ date: iso(6 - i), checkedIn })),
+    },
+    history: mood
+      ? PREVIEW_MOOD.map((m, i) => ({
+          date: iso(SUPPORT_HISTORY_DAYS - 1 - i),
+          mood: m,
+          moodMin: m == null ? null : m - (i % 3 === 0 ? 0.5 : 0),
+          moodMax: m == null ? null : m + (i % 4 === 0 ? 0.5 : 0),
+          sleepHours: PREVIEW_SLEEP[i],
+          meds: extended ? PREVIEW_MEDS[i] : null,
+        }))
+      : null,
+    hasMeds: extended,
+    safetyPlan: extended
+      ? {
+          warningSigns: "Перестаю спать, отменяю встречи.",
+          copingSteps: "Прогулка, тёплый душ, позвонить сестре.",
+          contacts: "Сестра, врач.",
+        }
+      : null,
+  };
+}
 
 function formatDateTime(iso: string) {
   return new Date(iso).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+}
+
+function ScopePicker({
+  value,
+  onChange,
+  name,
+}: {
+  value: SupportScope;
+  onChange: (s: SupportScope) => void;
+  name: string;
+}) {
+  return (
+    <div className="support-scope-picker" role="radiogroup" aria-label="Уровень доступа">
+      {SUPPORT_SCOPES.map((s) => (
+        <label key={s} className={`support-scope${value === s ? " is-selected" : ""}`}>
+          <input type="radio" name={name} checked={value === s} onChange={() => onChange(s)} />
+          <span>
+            <span className="support-scope__title">{SUPPORT_SCOPE_META[s].title}</span>
+            <span className="support-scope__desc">{SUPPORT_SCOPE_META[s].short}</span>
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function ConsentCheckbox({
+  scope,
+  checked,
+  onChange,
+}: {
+  scope: SupportScope;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <label className="support-consent">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        Я понимаю, что этот человек будет видеть: {scopeSees(scope).join("; ")}. {SUPPORT_NEVER_VISIBLE}
+      </span>
+    </label>
+  );
 }
 
 export default function SupportPeoplePanel() {
@@ -42,11 +133,17 @@ export default function SupportPeoplePanel() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const [label, setLabel] = useState("");
+  const [scope, setScope] = useState<SupportScope>("signal");
   const [consent, setConsent] = useState(false);
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [fresh, setFresh] = useState<FreshInvite | null>(null);
   const [copied, setCopied] = useState(false);
+
+  // Changing the level of one existing link.
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editScope, setEditScope] = useState<SupportScope>("signal");
+  const [editConsent, setEditConsent] = useState(false);
 
   const load = useCallback(() => {
     fetch("/api/miniapp/support-links", { headers: miniAppAuthHeaders() })
@@ -63,7 +160,7 @@ export default function SupportPeoplePanel() {
     const res = await fetch("/api/miniapp/support-links", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
-      body: JSON.stringify({ label, consent }),
+      body: JSON.stringify({ label, consent, scope }),
     });
     const data = await res.json().catch(() => ({}));
     setCreating(false);
@@ -73,32 +170,53 @@ export default function SupportPeoplePanel() {
     }
     setFresh({ id: data.id, label: label.trim(), url: data.url, expiresAt: data.expiresAt });
     setLabel("");
+    setScope("signal");
     setConsent(false);
     setFormOpen(false);
     setCopied(false);
     load();
   }
 
-  async function act(link: Link, action: "pause" | "resume" | "revoke" | "reissue") {
-    if (action === "revoke" && !window.confirm(`Отключить доступ для «${link.label}»?`)) return;
+  async function post(link: Link, body: Record<string, unknown>) {
     setBusy(link.id);
     setError(null);
     const res = await fetch(`/api/miniapp/support-links/${link.id}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify(body),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) {
       setError(data.error || "Не получилось");
-      return;
+      return null;
     }
+    return data;
+  }
+
+  async function act(link: Link, action: "pause" | "resume" | "revoke" | "reissue") {
+    if (action === "revoke" && !window.confirm(`Отключить доступ для «${link.label}»?`)) return;
+    const data = await post(link, { action });
+    if (!data) return;
     if (action === "reissue" && data.url) {
       setFresh({ id: link.id, label: link.label, url: data.url, expiresAt: data.expiresAt });
       setCopied(false);
     }
     if (action === "revoke" && fresh?.id === link.id) setFresh(null);
+    load();
+  }
+
+  function startEdit(link: Link) {
+    setEditing(link.id);
+    setEditScope(link.scope);
+    setEditConsent(false);
+    setError(null);
+  }
+
+  async function saveScope(link: Link) {
+    const data = await post(link, { action: "scope", scope: editScope, consent: editConsent });
+    if (!data) return;
+    setEditing(null);
     load();
   }
 
@@ -137,26 +255,22 @@ export default function SupportPeoplePanel() {
         />
       </div>
 
-      <p className="hint" style={{ marginBottom: 8 }}>Так это увидит близкий человек:</p>
-      <SupportSignalCard
-        preview
-        person={{
-          id: "preview",
-          patientName: "Вы",
-          status: "active",
-          signal: {
-            checkedInToday: false,
-            lastCheckInAt: new Date(Date.now() - 26 * 60 * 60 * 1000).toISOString(),
-            days: PREVIEW_DAYS,
-          },
+      <p className="support-form-label">Что будет видно</p>
+      <ScopePicker
+        value={scope}
+        name="support-scope-new"
+        onChange={(s) => {
+          setScope(s);
+          setConsent(false);
         }}
       />
 
-      <label className="support-consent">
-        <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-        Я понимаю, что этот человек будет видеть, в какие дни я делал(а) отметки. Настроение, записи и
-        лекарства ему не видны.
-      </label>
+      <p className="hint" style={{ margin: "12px 0 8px" }}>
+        Так это увидит близкий человек:
+      </p>
+      <SupportSignalCard preview person={previewPerson(scope)} />
+
+      <ConsentCheckbox scope={scope} checked={consent} onChange={setConsent} />
 
       {error && <p className="error-text">{error}</p>}
       <button className="btn-primary btn-block" onClick={create} disabled={creating || !label.trim() || !consent}>
@@ -171,14 +285,15 @@ export default function SupportPeoplePanel() {
       <div className="miniapp-card">
         <h1>Близкие</h1>
         <p className="hint" style={{ marginTop: 0 }}>
-          Пригласите тех, кто хочет быть рядом: родных, партнёра, друга. Они увидят только, делали ли вы
-          отметки, и смогут заметить, если вы пропали. Доступ можно приостановить или отключить в любой
-          момент.
+          Пригласите тех, кто хочет быть рядом: родных, партнёра, друга. Вы сами выбираете, что им видно, и
+          можете приостановить или отключить доступ в любой момент.
         </p>
 
         {fresh && (
           <div className="support-fresh">
-            <p className="care-link-name" style={{ margin: 0 }}>Приглашение для «{fresh.label}» готово</p>
+            <p className="care-link-name" style={{ margin: 0 }}>
+              Приглашение для «{fresh.label}» готово
+            </p>
             <p className="hint" style={{ marginTop: 4 }}>
               Отправьте ссылку этому человеку. Она сработает один раз и действует до{" "}
               {formatDateTime(fresh.expiresAt)}. Если её откроет кто-то другой, бот пришлёт вам сообщение и
@@ -202,48 +317,95 @@ export default function SupportPeoplePanel() {
           inviteForm
         ) : (
           <ul className="care-link-list">
-            {links.map((l) => (
-              <li key={l.id}>
-                <div className="care-link-name">{l.label}</div>
-                <div className="hint">
-                  {l.status === "invited" &&
-                    (l.inviteExpired ? "Приглашение устарело" : "Ждём, когда откроет приглашение")}
-                  {l.status === "active" && "Видит ваши отметки"}
-                  {l.status === "paused" && "Доступ приостановлен"}
-                  {l.status !== "invited" &&
-                    (l.supporterName || l.supporterUsername) &&
-                    ` · ${[l.supporterName, l.supporterUsername && `@${l.supporterUsername}`]
-                      .filter(Boolean)
-                      .join(", ")}`}
-                </div>
-                {l.lastSeenAt && l.status !== "invited" && (
-                  <div className="hint">Заглядывал(а) {formatDateTime(l.lastSeenAt)}</div>
-                )}
-                <div className="care-link-actions">
+            {links.map((l) => {
+              const widening = !scopeIncludes(l.scope, editScope);
+              return (
+                <li key={l.id}>
+                  <div className="care-link-name">{l.label}</div>
+                  <div className="hint">
+                    {l.status === "invited" &&
+                      (l.inviteExpired ? "Приглашение устарело" : "Ждём, когда откроет приглашение")}
+                    {l.status === "active" && `Доступ: «${SUPPORT_SCOPE_META[l.scope].title}»`}
+                    {l.status === "paused" && "Доступ приостановлен"}
+                    {l.status !== "invited" &&
+                      (l.supporterName || l.supporterUsername) &&
+                      ` · ${[l.supporterName, l.supporterUsername && `@${l.supporterUsername}`]
+                        .filter(Boolean)
+                        .join(", ")}`}
+                  </div>
                   {l.status === "invited" && (
-                    <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "reissue")}>
-                      Новая ссылка
-                    </button>
+                    <div className="hint">Уровень: «{SUPPORT_SCOPE_META[l.scope].title}»</div>
                   )}
-                  {l.status === "active" && (
-                    <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "pause")}>
-                      Приостановить
-                    </button>
+                  {l.lastSeenAt && l.status !== "invited" && (
+                    <div className="hint">Заглядывал(а) {formatDateTime(l.lastSeenAt)}</div>
                   )}
-                  {l.status === "paused" && (
-                    <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "resume")}>
-                      Возобновить
-                    </button>
+
+                  {editing === l.id ? (
+                    <div className="support-scope-edit">
+                      <ScopePicker
+                        value={editScope}
+                        name={`support-scope-${l.id}`}
+                        onChange={(s) => {
+                          setEditScope(s);
+                          setEditConsent(false);
+                        }}
+                      />
+                      <p className="hint" style={{ margin: "12px 0 8px" }}>
+                        Так это увидит «{l.label}»:
+                      </p>
+                      <SupportSignalCard preview person={previewPerson(editScope)} />
+                      {widening && (
+                        <ConsentCheckbox scope={editScope} checked={editConsent} onChange={setEditConsent} />
+                      )}
+                      {error && <p className="error-text">{error}</p>}
+                      <div className="care-link-actions" style={{ alignItems: "center" }}>
+                        <button
+                          className="btn-primary btn-inline"
+                          disabled={busy === l.id || editScope === l.scope || (widening && !editConsent)}
+                          onClick={() => saveScope(l)}
+                        >
+                          Сохранить
+                        </button>
+                        <button className="link-btn" onClick={() => setEditing(null)}>
+                          Отмена
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="care-link-actions support-link-actions">
+                      {l.status === "invited" && (
+                        <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "reissue")}>
+                          Новая ссылка
+                        </button>
+                      )}
+                      {l.status !== "paused" && (
+                        <button className="link-btn" disabled={busy === l.id} onClick={() => startEdit(l)}>
+                          Изменить доступ
+                        </button>
+                      )}
+                      {l.status === "active" && (
+                        <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "pause")}>
+                          Приостановить
+                        </button>
+                      )}
+                      {l.status === "paused" && (
+                        <button className="link-btn" disabled={busy === l.id} onClick={() => act(l, "resume")}>
+                          Возобновить
+                        </button>
+                      )}
+                      <button className="link-btn danger" disabled={busy === l.id} onClick={() => act(l, "revoke")}>
+                        {l.status === "invited" ? "Отменить" : "Отключить"}
+                      </button>
+                    </div>
                   )}
-                  <button className="link-btn danger" disabled={busy === l.id} onClick={() => act(l, "revoke")}>
-                    {l.status === "invited" ? "Отменить" : "Отключить"}
-                  </button>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
-        {links !== null && links.length > 0 && !formOpen && error && <p className="error-text">{error}</p>}
+        {links !== null && links.length > 0 && !formOpen && !editing && error && (
+          <p className="error-text">{error}</p>
+        )}
       </div>
 
       {links !== null && links.length > 0 && (

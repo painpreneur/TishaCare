@@ -5,12 +5,17 @@ import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import BackLink from "@/components/miniapp/BackLink";
 import SupportSignalCard, { type SupportedPersonView } from "@/components/support/SupportSignalCard";
 import {
+  NO_ALERTS,
+  SUPPORT_ALERT_GAP_DAYS,
   SUPPORT_HISTORY_DAYS,
   SUPPORT_NEVER_VISIBLE,
   SUPPORT_SCOPES,
   SUPPORT_SCOPE_META,
+  describeAlerts,
+  normalizeAlerts,
   scopeIncludes,
   scopeSees,
+  type SupportAlerts,
   type SupportScope,
 } from "@/lib/supportScope";
 
@@ -29,6 +34,7 @@ interface Link {
   inviteExpired: boolean;
   inviteExpiresAt: string | null;
   lastSeenAt: string | null;
+  alerts: SupportAlerts;
 }
 
 interface FreshInvite {
@@ -54,6 +60,7 @@ function previewPerson(scope: SupportScope): SupportedPersonView {
     patientName: "Вы",
     status: "active",
     scope,
+    alerts: NO_ALERTS,
     signal: {
       checkedInToday: false,
       lastCheckInAt: new Date(now - 26 * 60 * 60 * 1000).toISOString(),
@@ -127,6 +134,78 @@ function ConsentCheckbox({
   );
 }
 
+function AlertsPicker({
+  scope,
+  value,
+  onChange,
+}: {
+  scope: SupportScope;
+  value: SupportAlerts;
+  onChange: (a: SupportAlerts) => void;
+}) {
+  const moodOk = scopeIncludes(scope, "mood");
+  const medsOk = scopeIncludes(scope, "extended");
+  return (
+    <div className="support-alerts">
+      <p className="support-form-label">Сообщения близкому в боте</p>
+      <p className="hint" style={{ margin: "0 0 8px" }}>
+        Тиша напишет этому человеку, если что-то идёт не так, чтобы он мог поддержать. Всё выключено, пока вы не
+        включите.
+      </p>
+      <label className="support-consent">
+        <input
+          type="checkbox"
+          checked={value.noCheckinDays != null}
+          onChange={(e) => onChange({ ...value, noCheckinDays: e.target.checked ? 3 : null })}
+        />
+        <span>
+          Если нет отметок
+          {value.noCheckinDays != null && (
+            <select
+              className="support-alerts__days"
+              value={value.noCheckinDays}
+              onChange={(e) => onChange({ ...value, noCheckinDays: Number(e.target.value) })}
+            >
+              {SUPPORT_ALERT_GAP_DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {d} {d === 5 ? "дней" : "дня"}
+                </option>
+              ))}
+            </select>
+          )}
+        </span>
+      </label>
+      <label className={`support-consent${moodOk ? "" : " is-disabled"}`}>
+        <input
+          type="checkbox"
+          disabled={!moodOk}
+          checked={moodOk && value.lowMood}
+          onChange={(e) => onChange({ ...value, lowMood: e.target.checked })}
+        />
+        <span>
+          Если настроение снижено 3 дня подряд
+          {!moodOk && <span className="support-alerts__note">нужен уровень «Настроение и сон»</span>}
+        </span>
+      </label>
+      <label className={`support-consent${medsOk ? "" : " is-disabled"}`}>
+        <input
+          type="checkbox"
+          disabled={!medsOk}
+          checked={medsOk && value.missedMeds}
+          onChange={(e) => onChange({ ...value, missedMeds: e.target.checked })}
+        />
+        <span>
+          Если пропуски лекарств 3 дня подряд
+          {!medsOk && <span className="support-alerts__note">нужен уровень «Расширенный»</span>}
+        </span>
+      </label>
+    </div>
+  );
+}
+
+const sameAlerts = (a: SupportAlerts, b: SupportAlerts) =>
+  a.noCheckinDays === b.noCheckinDays && a.lowMood === b.lowMood && a.missedMeds === b.missedMeds;
+
 export default function SupportPeoplePanel() {
   const [links, setLinks] = useState<Link[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +213,7 @@ export default function SupportPeoplePanel() {
 
   const [label, setLabel] = useState("");
   const [scope, setScope] = useState<SupportScope>("signal");
+  const [alerts, setAlerts] = useState<SupportAlerts>(NO_ALERTS);
   const [consent, setConsent] = useState(false);
   const [creating, setCreating] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
@@ -144,6 +224,7 @@ export default function SupportPeoplePanel() {
   const [editing, setEditing] = useState<string | null>(null);
   const [editScope, setEditScope] = useState<SupportScope>("signal");
   const [editConsent, setEditConsent] = useState(false);
+  const [editAlerts, setEditAlerts] = useState<SupportAlerts>(NO_ALERTS);
 
   const load = useCallback(() => {
     fetch("/api/miniapp/support-links", { headers: miniAppAuthHeaders() })
@@ -160,7 +241,7 @@ export default function SupportPeoplePanel() {
     const res = await fetch("/api/miniapp/support-links", {
       method: "POST",
       headers: { "Content-Type": "application/json", ...miniAppAuthHeaders() },
-      body: JSON.stringify({ label, consent, scope }),
+      body: JSON.stringify({ label, consent, scope, alerts: normalizeAlerts(scope, alerts) }),
     });
     const data = await res.json().catch(() => ({}));
     setCreating(false);
@@ -171,6 +252,7 @@ export default function SupportPeoplePanel() {
     setFresh({ id: data.id, label: label.trim(), url: data.url, expiresAt: data.expiresAt });
     setLabel("");
     setScope("signal");
+    setAlerts(NO_ALERTS);
     setConsent(false);
     setFormOpen(false);
     setCopied(false);
@@ -209,12 +291,18 @@ export default function SupportPeoplePanel() {
   function startEdit(link: Link) {
     setEditing(link.id);
     setEditScope(link.scope);
+    setEditAlerts(link.alerts);
     setEditConsent(false);
     setError(null);
   }
 
   async function saveScope(link: Link) {
-    const data = await post(link, { action: "scope", scope: editScope, consent: editConsent });
+    const data = await post(link, {
+      action: "scope",
+      scope: editScope,
+      consent: editConsent,
+      alerts: normalizeAlerts(editScope, editAlerts),
+    });
     if (!data) return;
     setEditing(null);
     load();
@@ -269,6 +357,8 @@ export default function SupportPeoplePanel() {
         Так это увидит близкий человек:
       </p>
       <SupportSignalCard preview person={previewPerson(scope)} />
+
+      <AlertsPicker scope={scope} value={normalizeAlerts(scope, alerts)} onChange={setAlerts} />
 
       <ConsentCheckbox scope={scope} checked={consent} onChange={setConsent} />
 
@@ -336,6 +426,9 @@ export default function SupportPeoplePanel() {
                   {l.status === "invited" && (
                     <div className="hint">Уровень: «{SUPPORT_SCOPE_META[l.scope].title}»</div>
                   )}
+                  {describeAlerts(l.alerts).length > 0 && (
+                    <div className="hint">Сообщения: {describeAlerts(l.alerts).join(", ")}</div>
+                  )}
                   {l.lastSeenAt && l.status !== "invited" && (
                     <div className="hint">Заглядывал(а) {formatDateTime(l.lastSeenAt)}</div>
                   )}
@@ -354,6 +447,11 @@ export default function SupportPeoplePanel() {
                         Так это увидит «{l.label}»:
                       </p>
                       <SupportSignalCard preview person={previewPerson(editScope)} />
+                      <AlertsPicker
+                        scope={editScope}
+                        value={normalizeAlerts(editScope, editAlerts)}
+                        onChange={setEditAlerts}
+                      />
                       {widening && (
                         <ConsentCheckbox scope={editScope} checked={editConsent} onChange={setEditConsent} />
                       )}
@@ -361,7 +459,12 @@ export default function SupportPeoplePanel() {
                       <div className="care-link-actions" style={{ alignItems: "center" }}>
                         <button
                           className="btn-primary btn-inline"
-                          disabled={busy === l.id || editScope === l.scope || (widening && !editConsent)}
+                          disabled={
+                            busy === l.id ||
+                            (editScope === l.scope &&
+                              sameAlerts(normalizeAlerts(editScope, editAlerts), l.alerts)) ||
+                            (widening && !editConsent)
+                          }
                           onClick={() => saveScope(l)}
                         >
                           Сохранить

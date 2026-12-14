@@ -16,6 +16,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: true, ...(await actOnSupportLink(auth.patientId, params.id, action, {
       scope: body.scope,
       consent: body.consent === true,
+      alerts: body.alerts,
     })) });
   } catch (e) {
     if (e instanceof SupportLinkError) return NextResponse.json({ error: e.message }, { status: e.httpStatus });

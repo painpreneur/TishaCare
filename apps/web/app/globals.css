@@ -4013,3 +4013,24 @@ table.responses td {
   font-size: 14px;
   white-space: pre-wrap;
 }
+.support-alerts {
+  margin-top: 16px;
+}
+.support-alerts .support-consent {
+  margin: 6px 0;
+  align-items: center;
+}
+.support-consent.is-disabled {
+  color: #9aa2b1;
+}
+.support-alerts__days {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  border: 1px solid #d5dbe4;
+  font-size: 14px;
+}
+.support-alerts__note {
+  display: block;
+  font-size: 12px;
+}

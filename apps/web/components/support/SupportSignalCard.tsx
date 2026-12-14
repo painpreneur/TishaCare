@@ -2,6 +2,7 @@
 
 import type { SupportedPerson } from "@/lib/supportLink";
 import { SAFETY_PLAN_FIELDS, SAFETY_PLAN_FIELD_LABEL } from "@/lib/safetyPlan";
+import { describeAlerts } from "@/lib/supportScope";
 import SupportHistory from "./SupportHistory";
 
 // One supported person, at the link's scope. Always: did they check in today,
@@ -85,6 +86,11 @@ export default function SupportSignalCard({
             </details>
           )}
         </>
+      )}
+      {!preview && describeAlerts(person.alerts).length > 0 && (
+        <p className="hint" style={{ marginTop: 10 }}>
+          Тиша напишет вам в боте, если: {describeAlerts(person.alerts).join("; ")}.
+        </p>
       )}
       {onLeave && (
         <button className="link-btn danger" style={{ marginTop: 8 }} onClick={onLeave}>

@@ -33,6 +33,9 @@ function SupportAcceptInner() {
   const [alerts, setAlerts] = useState<SupportAlerts>(NO_ALERTS);
   const [error, setError] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
+  // The link can't be opened but this person already supports someone:
+  // offer «Мои близкие» instead of a dead end.
+  const [supporting, setSupporting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -49,13 +52,17 @@ function SupportAcceptInner() {
           if (isSupportScope(d.scope)) setScope(d.scope);
           if (d.alerts) setAlerts(d.alerts);
         }
-        else setError(d.error || "Откройте приглашение через бота TishaCare.");
+        else if (d.alreadyAccepted) router.replace(withDevTelegramIdParam("/miniapp/support"));
+        else {
+          setSupporting(Boolean(d.supporting));
+          setError(d.error || "Откройте приглашение через бота TishaCare.");
+        }
       })
       .catch(() => active && setError("Не удалось открыть приглашение"));
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, router]);
 
   async function accept() {
     setAccepting(true);
@@ -79,6 +86,15 @@ function SupportAcceptInner() {
         <div className="miniapp-card">
           <h1>Приглашение</h1>
           <p className="error-text">{error}</p>
+          {supporting && (
+            <button
+              className="btn-primary btn-block"
+              style={{ marginTop: 12 }}
+              onClick={() => router.replace(withDevTelegramIdParam("/miniapp/support"))}
+            >
+              Мои близкие
+            </button>
+          )}
         </div>
       </div>
     );

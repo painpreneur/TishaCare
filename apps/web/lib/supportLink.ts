@@ -245,6 +245,31 @@ export async function previewSupportInvite(token: string) {
   return { patientName: firstName(link.patient.name), scope: link.scope, alerts: alertsOf(link) };
 }
 
+/**
+ * Why an invite can't be opened, as far as this person goes: they already
+ * accepted this very link, or they support someone and the link is just used
+ * up. Lets the accept screen send them to «Мои близкие» rather than a dead end.
+ */
+export async function usedInviteContext(
+  token: string,
+  telegramId: string
+): Promise<{ alreadyAccepted: boolean; supporting: boolean }> {
+  const link = token
+    ? await prisma.supportLink.findUnique({
+        where: { inviteTokenHash: hashSupportToken(token) },
+        select: { status: true, supporterTelegramId: true },
+      })
+    : null;
+  if (link && link.supporterTelegramId === telegramId && (link.status === "active" || link.status === "paused")) {
+    return { alreadyAccepted: true, supporting: true };
+  }
+  const supporting =
+    (await prisma.supportLink.count({
+      where: { supporterTelegramId: telegramId, status: { in: ["active", "paused"] } },
+    })) > 0;
+  return { alreadyAccepted: false, supporting };
+}
+
 export interface SupporterIdentity {
   id: string;
   name: string | null;
@@ -278,9 +303,11 @@ export async function acceptSupportInvite(token: string, who: SupporterIdentity)
       supporterTelegramId: who.id,
       supporterName: who.name,
       supporterUsername: who.username,
-      inviteTokenHash: null,
       inviteExpiresAt: null,
       acceptedAt: new Date(),
+      // The hash stays: the same person reopening the bot's «Открыть
+      // приглашение» is recognised and sent to «Мои близкие» instead of
+      // being told the link is used up. Status "active" keeps it single-use.
     },
   });
   if (count === 0) {

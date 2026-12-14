@@ -416,17 +416,17 @@ function BaselineView({ baseline }: { baseline: Baseline }) {
 function BalanceCompare({ balance }: { balance: BalanceHistory }) {
   const { entries, areas } = balance;
   const multi = entries.length >= 2;
-  const first = entries[0];
   const latest = entries[entries.length - 1];
+  const previous = entries[entries.length - 2] ?? latest;
 
-  const radarData = areas.map((a) => ({ area: a.label, first: a.first, latest: a.latest }));
+  const radarData = areas.map((a) => ({ area: a.label, previous: a.previous, latest: a.latest }));
   const avgData = entries.map((e) => ({ date: e.date, avg: e.average }));
 
   return (
     <>
       <p className="hint">
         {multi
-          ? `Колесо от ${first.date} и от ${latest.date}, наложены друг на друга.`
+          ? `Прошлое колесо от ${previous.date} и последнее от ${latest.date}, наложены друг на друга.`
           : "Ваше колесо баланса. Пройдите его ещё раз, чтобы сравнить."}
       </p>
 
@@ -436,7 +436,7 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
           <PolarAngleAxis dataKey="area" fontSize={11} />
           <PolarRadiusAxis domain={[0, 10]} tick={false} axisLine={false} />
           {multi && (
-            <Radar isAnimationActive={false} name={first.date} dataKey="first" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
+            <Radar isAnimationActive={false} name={previous.date} dataKey="previous" stroke="#c3c9d4" fill="#c3c9d4" fillOpacity={0.15} />
           )}
           <Radar isAnimationActive={false}
             name={multi ? latest.date : "Сейчас"}
@@ -455,7 +455,7 @@ function BalanceCompare({ balance }: { balance: BalanceHistory }) {
             <li key={a.label}>
               <span>{a.label}</span>
               <span>
-                {a.first} &rarr; {a.latest}
+                {a.previous} &rarr; {a.latest}
                 {a.delta !== 0 && (
                   <em className={a.delta > 0 ? "up" : "down"}>
                     {" "}

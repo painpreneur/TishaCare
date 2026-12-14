@@ -1,20 +1,16 @@
 "use client";
 
-// One supported person, "signal" scope: did they check in today, when last,
-// and seven dots for the past week. Never mood or content, and no streak
-// counter (same rule as the dam: reward the act, put no pressure on gaps).
-// Also rendered on the patient's invite form as «так это увидит близкий».
+import type { SupportedPerson } from "@/lib/supportLink";
+import { SAFETY_PLAN_FIELDS, SAFETY_PLAN_FIELD_LABEL } from "@/lib/safetyPlan";
+import SupportHistory from "./SupportHistory";
 
-export interface SupportedPersonView {
-  id: string;
-  patientName: string;
-  status: "active" | "paused";
-  signal: {
-    checkedInToday: boolean;
-    lastCheckInAt: string | null;
-    days: { date: string; checkedIn: boolean }[];
-  } | null;
-}
+// One supported person, at the link's scope. Always: did they check in today,
+// when last, seven dots for the past week (no streak counter, same rule as the
+// dam: reward the act, no pressure on gaps). "mood": + two weeks of mood and
+// sleep. "extended": + meds dots and the safety plan. Also rendered on the
+// patient's invite form as «так это увидит близкий».
+
+export type SupportedPersonView = SupportedPerson;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -74,6 +70,20 @@ export default function SupportSignalCard({
             ))}
           </div>
           <p className="support-signal__legend">последние 7 дней, справа сегодня</p>
+          {person.history && <SupportHistory history={person.history} showMeds={person.hasMeds} />}
+          {person.safetyPlan && (
+            <details className="support-plan" open={preview || undefined}>
+              <summary>План на трудный момент</summary>
+              {SAFETY_PLAN_FIELDS.map((f) =>
+                person.safetyPlan?.[f] ? (
+                  <div key={f} className="support-plan__field">
+                    <div className="support-plan__label">{SAFETY_PLAN_FIELD_LABEL[f]}</div>
+                    <p>{person.safetyPlan[f]}</p>
+                  </div>
+                ) : null
+              )}
+            </details>
+          )}
         </>
       )}
       {onLeave && (

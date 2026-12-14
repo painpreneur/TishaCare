@@ -102,6 +102,39 @@ export function recentSlots(
   return out;
 }
 
+/**
+ * The schedule slots not taken by a dose that already happened. After the
+ * intake times change, a day that has answered (or reminded) doses keeps
+ * them at their old times; each one stands for the nearest schedule slot of
+ * the same local day (an exact time match is distance 0), and only the rest
+ * of the schedule is new. So 09:00 moved to 10:00 after the morning mark
+ * leaves nothing open, and 09:00/21:00 moved to 10:00/22:00 leaves 22:00.
+ * `kept`: that drug's rows with status other than pending, or already sent.
+ */
+export function freeSlots(slots: Date[], kept: { scheduledFor: Date }[], tz: string): Date[] {
+  const dayOf = (d: Date) => {
+    const p = localParts(d, tz);
+    return `${p.year}-${p.month}-${p.day}`;
+  };
+  const pairs: { k: number; s: number; d: number }[] = [];
+  kept.forEach((r, k) =>
+    slots.forEach((at, s) => {
+      if (dayOf(at) === dayOf(r.scheduledFor)) {
+        pairs.push({ k, s, d: Math.abs(at.getTime() - r.scheduledFor.getTime()) });
+      }
+    })
+  );
+  pairs.sort((a, b) => a.d - b.d);
+  const usedK = new Set<number>();
+  const usedS = new Set<number>();
+  for (const p of pairs) {
+    if (usedK.has(p.k) || usedS.has(p.s)) continue;
+    usedK.add(p.k);
+    usedS.add(p.s);
+  }
+  return slots.filter((_, s) => !usedS.has(s));
+}
+
 // ---- Date-only helpers for depot injections (Medication.nextDoseOn is @db.Date,
 // i.e. a UTC-midnight Date standing for a calendar day). -------------------
 

@@ -401,93 +401,98 @@ export default function MedicationsPanel() {
   return (
     <div>
       <BackLink />
-      <TodayDoses />
-      <div className="miniapp-card">
-        <h1>Медикаменты</h1>
-        {managedByDoctor && (
-          <p className="hint" style={{ marginTop: 0 }}>
-            Список препаратов ведёт ваш врач. Вы можете отмечать переносимость по каждому.
-          </p>
-        )}
-        {meds === null ? (
-          <p className="empty">Загрузка...</p>
-        ) : active.length === 0 && inactive.length === 0 ? (
-          <p className="empty">
-            {managedByDoctor
-              ? "Врач пока не добавил препараты."
-              : "У вас пока нет сохранённых медикаментов."}
-          </p>
-        ) : (
-          <>
-            {active.length > 0 && <ul className="care-link-list">{active.map(medRow)}</ul>}
-            {inactive.length > 0 && (
-              <details className="stopped-meds">
-                <summary>Отменённые ({inactive.length})</summary>
-                <ul className="care-link-list">{inactive.map(medRow)}</ul>
-              </details>
+      {/* Wide screen: today's doses next to the list (globals.css, .meds-layout). */}
+      <div className="meds-layout">
+        <TodayDoses />
+        <div className="meds-layout__side">
+          <div className="miniapp-card">
+            <h1>Медикаменты</h1>
+            {managedByDoctor && (
+              <p className="hint" style={{ marginTop: 0 }}>
+                Список препаратов ведёт ваш врач. Вы можете отмечать переносимость по каждому.
+              </p>
             )}
-          </>
-        )}
-        {error && <p className="error-text">{error}</p>}
+            {meds === null ? (
+              <p className="empty">Загрузка...</p>
+            ) : active.length === 0 && inactive.length === 0 ? (
+              <p className="empty">
+                {managedByDoctor
+                  ? "Врач пока не добавил препараты."
+                  : "У вас пока нет сохранённых медикаментов."}
+              </p>
+            ) : (
+              <>
+                {active.length > 0 && <ul className="care-link-list">{active.map(medRow)}</ul>}
+                {inactive.length > 0 && (
+                  <details className="stopped-meds">
+                    <summary>Отменённые ({inactive.length})</summary>
+                    <ul className="care-link-list">{inactive.map(medRow)}</ul>
+                  </details>
+                )}
+              </>
+            )}
+            {error && <p className="error-text">{error}</p>}
 
-        {managedByDoctor ? null : adding ? (
-          <div style={{ marginTop: 16 }}>
-            <p className="hint" style={{ marginTop: 0 }}>
-              Добавляйте препараты, которые уже принимаете. Если вас наблюдает врач, лучше
-              подключить его в{" "}
-              <Link href={withDevTelegramIdParam(`${base}/care`)}>«Мои врачи и близкие»</Link>, тогда
-              назначения и контроль переносимости ведёт он.
-            </p>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
-              <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
-            </div>
-            <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="btn-primary btn-inline" onClick={addMedication}>
-                Сохранить
+            {managedByDoctor ? null : adding ? (
+              <div style={{ marginTop: 16 }}>
+                <p className="hint" style={{ marginTop: 0 }}>
+                  Добавляйте препараты, которые уже принимаете. Если вас наблюдает врач, лучше
+                  подключить его в{" "}
+                  <Link href={withDevTelegramIdParam(`${base}/care`)}>«Мои врачи и близкие»</Link>, тогда
+                  назначения и контроль переносимости ведёт он.
+                </p>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
+                  <DrugFields name={name} dosage={dosage} onName={setName} onDosage={setDosage} />
+                </div>
+                <DoseScheduleFields drugName={name} value={schedule} onChange={setSchedule} />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button className="btn-primary btn-inline" onClick={addMedication}>
+                    Сохранить
+                  </button>
+                  <button className="link-btn" onClick={() => setAdding(false)}>
+                    Отмена
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button className="btn-primary btn-inline" style={{ marginTop: 16 }} onClick={() => setAdding(true)}>
+                + Добавить
               </button>
-              <button className="link-btn" onClick={() => setAdding(false)}>
-                Отмена
-              </button>
-            </div>
+            )}
+
+            {!managedByDoctor && meds !== null && meds.length > 0 && !adding && (
+              <p className="hint">
+                Список ведёте вы.{" "}
+                <Link href={withDevTelegramIdParam(`${base}/care`)}>Подключить врача</Link>, чтобы
+                назначения вёл он.
+              </p>
+            )}
           </div>
-        ) : (
-          <button className="btn-primary btn-inline" style={{ marginTop: 16 }} onClick={() => setAdding(true)}>
-            + Добавить
-          </button>
-        )}
 
-        {!managedByDoctor && meds !== null && meds.length > 0 && !adding && (
-          <p className="hint">
-            Список ведёте вы.{" "}
-            <Link href={withDevTelegramIdParam(`${base}/care`)}>Подключить врача</Link>, чтобы
-            назначения вёл он.
-          </p>
-        )}
-      </div>
-
-      <div className="miniapp-card" style={{ marginTop: 16 }}>
-        <h2>Напоминание о приёме</h2>
-        <label className="med-reminder-toggle">
-          <input
-            type="checkbox"
-            checked={!!reminderOn}
-            disabled={reminderOn === null}
-            onChange={(e) => toggleReminder(e.target.checked)}
-          />
-          <span>Напоминать в боте во время приёма</span>
-        </label>
-        {reminderOn && (
-          <label className="med-reminder-toggle" style={{ marginTop: 8 }}>
-            <input type="checkbox" checked={discreet} onChange={(e) => toggleDiscreet(e.target.checked)} />
-            <span>Не показывать названия препаратов в уведомлении</span>
-          </label>
-        )}
-        <p className="hint" style={{ marginTop: 6 }}>
-          Бот напишет в указанное у препарата время. Отметить приём можно прямо в сообщении, одной
-          кнопкой. Про уколы бот напомнит накануне вечером и спросит в день укола. Уведомление видно на заблокированном экране, поэтому по умолчанию названия
-          скрыты.
-        </p>
+          <div className="miniapp-card" style={{ marginTop: 16 }}>
+            <h2>Напоминание о приёме</h2>
+            <label className="med-reminder-toggle">
+              <input
+                type="checkbox"
+                checked={!!reminderOn}
+                disabled={reminderOn === null}
+                onChange={(e) => toggleReminder(e.target.checked)}
+              />
+              <span>Напоминать в боте во время приёма</span>
+            </label>
+            {reminderOn && (
+              <label className="med-reminder-toggle" style={{ marginTop: 8 }}>
+                <input type="checkbox" checked={discreet} onChange={(e) => toggleDiscreet(e.target.checked)} />
+                <span>Не показывать названия препаратов в уведомлении</span>
+              </label>
+            )}
+            <p className="hint" style={{ marginTop: 6 }}>
+              Бот напишет в указанное у препарата время. Отметить приём можно прямо в сообщении, одной
+              кнопкой. Про уколы бот напомнит накануне вечером и спросит в день укола. Уведомление видно на заблокированном экране, поэтому по умолчанию названия
+              скрыты.
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   );

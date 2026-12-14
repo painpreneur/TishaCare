@@ -3,6 +3,7 @@ import type { Telegram } from "telegraf";
 import {
   prisma,
   recentSlots,
+  freeSlots,
   formatLocalTime,
   localToday,
   addDays,
@@ -164,14 +165,28 @@ export async function runMedSlots(telegram: Telegram, now = new Date()) {
       timezone: true,
       medications: {
         where: { status: "active", form: "oral" },
-        select: { id: true, times: true, frequency: true, createdAt: true },
+        select: {
+          id: true,
+          times: true,
+          frequency: true,
+          createdAt: true,
+          // Doses that already happened lately, so a changed time doesn't ask
+          // again about a dose answered at the old one (see freeSlots).
+          intakes: {
+            where: {
+              scheduledFor: { gte: new Date(now.getTime() - 2 * 86_400_000) },
+              OR: [{ status: { not: "pending" } }, { sentAt: { not: null } }],
+            },
+            select: { scheduledFor: true },
+          },
+        },
       },
     },
   });
   const rows: { patientId: string; medicationId: string; scheduledFor: Date }[] = [];
   for (const p of patients) {
     for (const m of p.medications) {
-      for (const at of recentSlots(m, p.timezone, now)) {
+      for (const at of freeSlots(recentSlots(m, p.timezone, now), m.intakes, p.timezone)) {
         const t = at.getTime();
         if (t <= now.getTime() && t > now.getTime() - SEND_WINDOW && t >= m.createdAt.getTime()) {
           rows.push({ patientId: p.id, medicationId: m.id, scheduledFor: at });

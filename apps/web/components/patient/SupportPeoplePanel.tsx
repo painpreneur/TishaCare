@@ -131,13 +131,15 @@ function ConsentCheckbox({
   scope,
   checked,
   onChange,
+  invalid = false,
 }: {
   scope: SupportScope;
   checked: boolean;
   onChange: (v: boolean) => void;
+  invalid?: boolean;
 }) {
   return (
-    <label className="support-consent">
+    <label className={"support-consent" + (invalid && !checked ? " is-invalid" : "")}>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span>
         Я понимаю, что этот человек будет видеть: {scopeSees(scope).join("; ")}. {SUPPORT_NEVER_VISIBLE}
@@ -231,6 +233,8 @@ export default function SupportPeoplePanel() {
   const [alerts, setAlerts] = useState<SupportAlerts>(NO_ALERTS);
   const [consent, setConsent] = useState(false);
   const [creating, setCreating] = useState(false);
+  // Set by a press of «Создать приглашение» with gaps: lights up what's missing.
+  const [tried, setTried] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [fresh, setFresh] = useState<FreshInvite | null>(null);
   const [copied, setCopied] = useState(false);
@@ -259,6 +263,14 @@ export default function SupportPeoplePanel() {
   useEffect(load, [load]);
 
   async function create() {
+    setTried(true);
+    if (!label.trim() || !consent) {
+      setError(!label.trim() ? "Напишите, кого вы приглашаете" : "Отметьте, что понимаете, что увидит близкий");
+      const target = document.getElementById(!label.trim() ? "support-label" : "support-consent-new");
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+      if (!label.trim()) target?.focus({ preventScroll: true });
+      return;
+    }
     setCreating(true);
     setError(null);
     const res = await fetch("/api/miniapp/support-links", {
@@ -277,6 +289,7 @@ export default function SupportPeoplePanel() {
     setScope("signal");
     setAlerts(NO_ALERTS);
     setConsent(false);
+    setTried(false);
     setFormOpen(false);
     setCopied(false);
     load();
@@ -348,13 +361,15 @@ export default function SupportPeoplePanel() {
   }
 
   function share(invite: FreshInvite) {
-    const text = "Хочу, чтобы ты видел(а), как у меня дела. Открой ссылку, это приглашение в TishaCare.";
-    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(invite.url)}&text=${encodeURIComponent(text)}`;
+    // Text first, link last. Telegram's share sheet always puts the `url`
+    // parameter above `text`, so the whole message goes into `url`.
+    const message = `Хочу, чтобы ты видел(а), как у меня дела. Открой ссылку, это приглашение в TishaCare.\n\n${invite.url}`;
+    const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(message)}`;
     const tg = window.Telegram?.WebApp;
     if (tg?.initData && tg.openTelegramLink) {
       tg.openTelegramLink(shareUrl);
     } else if (navigator.share) {
-      navigator.share({ text, url: invite.url }).catch(() => {});
+      navigator.share({ text: message }).catch(() => {});
     } else {
       window.open(shareUrl, "_blank", "noopener");
     }
@@ -371,15 +386,20 @@ export default function SupportPeoplePanel() {
 
   const inviteForm = (
     <>
-      <div className="field">
+      <div className={"field" + (tried && !label.trim() ? " is-invalid" : "")}>
         <label htmlFor="support-label">Кого приглашаете</label>
         <input
           id="support-label"
           value={label}
           maxLength={40}
           placeholder="Например, Мама или Аня"
-          onChange={(e) => setLabel(e.target.value)}
+          aria-invalid={tried && !label.trim()}
+          onChange={(e) => {
+            setLabel(e.target.value);
+            if (error) setError(null);
+          }}
         />
+        {tried && !label.trim() && <p className="field-error">Обязательное поле</p>}
       </div>
 
       <p className="support-form-label">Что будет видно</p>
@@ -399,10 +419,20 @@ export default function SupportPeoplePanel() {
 
       <AlertsPicker scope={scope} value={normalizeAlerts(scope, alerts)} onChange={setAlerts} />
 
-      <ConsentCheckbox scope={scope} checked={consent} onChange={setConsent} />
+      <div id="support-consent-new">
+        <ConsentCheckbox
+          scope={scope}
+          checked={consent}
+          invalid={tried}
+          onChange={(v) => {
+            setConsent(v);
+            if (error) setError(null);
+          }}
+        />
+      </div>
 
       {error && <p className="error-text">{error}</p>}
-      <button className="btn-primary btn-block" onClick={create} disabled={creating || !label.trim() || !consent}>
+      <button className="btn-primary btn-block" onClick={create} disabled={creating}>
         {creating ? "Создаём..." : "Создать приглашение"}
       </button>
     </>

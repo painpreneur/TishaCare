@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { miniAppAuthHeaders } from "@/lib/miniappClient";
 import { usePatientBasePath } from "@/lib/patientPortal";
 import AchievementToast from "./AchievementToast";
+import { useTypingMode } from "@/lib/useTypingMode";
 
 // Patient app chrome shared by /miniapp and /app: there is no home screen.
 // Top row: «План на трудный момент» (left, one tap from any screen, a clinical
@@ -43,6 +44,8 @@ export default function PatientShell({ children }: { children: ReactNode }) {
   const [onboarding, setOnboarding] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [doctorDot, setDoctorDot] = useState(false);
+  // Keyboard up on a phone: the tab bar steps aside until it closes.
+  const typing = useTypingMode();
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -145,7 +148,7 @@ export default function PatientShell({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      <nav className="patient-tabbar" aria-label="Разделы">
+      <nav className={"patient-tabbar" + (typing ? " is-hidden" : "")} aria-label="Разделы" aria-hidden={typing || undefined}>
         {LEFT_TABS.map(tab)}
         <button
           type="button"

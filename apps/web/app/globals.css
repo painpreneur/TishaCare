@@ -3678,6 +3678,13 @@ table.responses td {
   backdrop-filter: blur(8px);
   border-top: 1px solid #e6eaf0;
   box-shadow: 0 -4px 16px rgba(20, 30, 50, 0.06);
+  transition: transform 0.18s ease, visibility 0s;
+}
+/* Typing on a phone: out of the keyboard's way, back when it closes. */
+.patient-tabbar.is-hidden {
+  transform: translateY(110%);
+  visibility: hidden;
+  transition: transform 0.18s ease, visibility 0s 0.18s;
 }
 @media (min-width: 481px) {
   .patient-tabbar {

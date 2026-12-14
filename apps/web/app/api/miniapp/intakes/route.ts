@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   prisma,
   recentSlots,
+  freeSlots,
   formatLocalTime,
   localParts,
   localToday,
@@ -22,6 +23,12 @@ import { bot } from "@/lib/bot";
 // (Medication.times), merged with any MedicationIntake rows already there, so
 // the block works with bot reminders off too. Marking a dose here upserts its
 // row; a dose not yet sent by the bot then never gets a reminder.
+//
+// After the intake times change, a day that already has marked (or reminded)
+// doses keeps showing those, at their old times; the new schedule only fills
+// in the slots they don't account for (freeSlots). Otherwise a dose marked at
+// 09:00 would vanish from the block, 10:00 would show up unmarked, and marking
+// it again would count the day twice.
 
 type Dose = {
   /** oral dose | depot injection due (today or overdue) | depot tomorrow (heads-up only) */
@@ -62,15 +69,16 @@ async function loadDoses(patientId: string, now = new Date()) {
   if (!patient) return null;
   const tz = patient.timezone;
   const today = localParts(now, tz);
-  const isToday = (d: Date) => {
-    const p = localParts(d, tz);
-    return p.year === today.year && p.month === today.month && p.day === today.day;
-  };
+  const yesterday = localParts(new Date(now.getTime() - 86_400_000), tz);
+  const sameDay = (a: ReturnType<typeof localParts>, b: ReturnType<typeof localParts>) =>
+    a.year === b.year && a.month === b.month && a.day === b.day;
+  const isToday = (d: Date) => sameDay(localParts(d, tz), today);
+  const isYesterday = (d: Date) => sameDay(localParts(d, tz), yesterday);
 
   const since = new Date(now.getTime() - 2 * 86_400_000);
   const rows = await prisma.medicationIntake.findMany({
     where: { patientId, scheduledFor: { gte: since } },
-    select: { medicationId: true, scheduledFor: true, status: true },
+    select: { medicationId: true, scheduledFor: true, status: true, sentAt: true },
   });
   const statusOf = new Map(rows.map((r) => [`${r.medicationId}|${r.scheduledFor.toISOString()}`, r.status]));
 
@@ -99,20 +107,31 @@ async function loadDoses(patientId: string, now = new Date()) {
       }
       continue;
     }
-    for (const at of recentSlots(m, tz, now)) {
-      if (at.getTime() < m.createdAt.getTime()) continue;
-      const status = statusOf.get(`${m.id}|${at.toISOString()}`) ?? "pending";
+    const slots = recentSlots(m, tz, now).filter((at) => at.getTime() >= m.createdAt.getTime());
+    const kept = rows.filter(
+      (r) =>
+        r.medicationId === m.id &&
+        (r.status !== "pending" || r.sentAt != null) &&
+        (isToday(r.scheduledFor) || isYesterday(r.scheduledFor))
+    );
+    const list = [
+      ...kept.map((r) => ({ at: r.scheduledFor, status: r.status })),
+      ...freeSlots(slots, kept, tz).map((at) => ({
+        at,
+        status: statusOf.get(`${m.id}|${at.toISOString()}`) ?? "pending",
+      })),
+    ];
+    for (const d of list) {
       // Yesterday comes whole, marked doses too, so a wrong mark can be fixed.
-      const day = isToday(at) ? "today" : "yesterday";
       doses.push({
         kind: "oral",
         medicationId: m.id,
         name: m.name,
         dosage: m.dosage,
-        scheduledFor: at.toISOString(),
-        time: formatLocalTime(at, tz),
-        day,
-        status,
+        scheduledFor: d.at.toISOString(),
+        time: formatLocalTime(d.at, tz),
+        day: isToday(d.at) ? "today" : "yesterday",
+        status: d.status,
       });
     }
   }

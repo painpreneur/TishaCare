@@ -2,6 +2,9 @@ import { Telegraf, Context } from "telegraf";
 import { message } from "telegraf/filters";
 import { prisma, generateInviteCode, logBotEvent } from "@tishacare/db";
 import { openMiniAppKeyboard } from "./menu";
+
+// Mirrors SUPPORT_START_PREFIX in apps/web/lib/supportLink.ts.
+const SUPPORT_START_PREFIX = "s_";
 import { registerCheckinWizard } from "./checkin";
 import { registerMedReminders } from "./medReminders";
 
@@ -51,6 +54,35 @@ export function createBot(): Telegraf {
 
     await logBotEvent({ telegramId, username: ctx.from.username, name });
 
+    // «Близкие» invite (t.me/<bot>?start=s_<token>): a relative, not a patient.
+    // No Patient row is created; the Mini App accept screen does the binding.
+    const payload = ctx.payload ?? "";
+    if (payload.startsWith(SUPPORT_START_PREFIX)) {
+      const token = payload.slice(SUPPORT_START_PREFIX.length);
+      if (!/^[A-Za-z0-9_-]{16,62}$/.test(token)) {
+        return ctx.reply("Ссылка-приглашение повреждена. Попросите прислать новую.");
+      }
+      const keyboard = openMiniAppKeyboard(`/miniapp/support/accept?t=${token}`, "Открыть приглашение");
+      if (!keyboard) return ctx.reply("Мини-приложение временно недоступно. Попробуйте позже.");
+      return ctx.reply(
+        "Вас пригласили поддерживать близкого человека в TishaCare.\n\n" +
+          "Нажмите кнопку ниже, чтобы посмотреть, что вы будете видеть, и принять приглашение.",
+        keyboard
+      );
+    }
+
+    // A supporter (no Patient row) pressing /start again: back to their screen,
+    // rather than silently signing them up as a patient.
+    if (!existing) {
+      const supporting = await prisma.supportLink.count({
+        where: { supporterTelegramId: telegramId, status: { in: ["active", "paused"] } },
+      });
+      if (supporting > 0) {
+        const keyboard = openMiniAppKeyboard("/miniapp/support", "Мои близкие");
+        if (keyboard) return ctx.reply("Здесь видно, как дела у ваших близких.", keyboard);
+      }
+    }
+
     // Upsert instead of create: Telegram can redeliver several queued /start
     // updates in a burst (e.g. after the bot was briefly offline), and
     // concurrent handlers would otherwise race past the "does this patient
@@ -80,6 +112,25 @@ export function createBot(): Telegraf {
 
   // Inline-button handlers for the opt-in med-intake nudge (mr:*).
   registerMedReminders(bot);
+
+  // «Отключить доступ» under the "your relative accepted" message. Only the
+  // patient who owns the link can press it.
+  bot.action(/^sl:off:(\w+)$/, async (ctx) => {
+    const link = await prisma.supportLink.findFirst({
+      where: {
+        id: ctx.match[1],
+        status: { not: "revoked" },
+        patient: { telegramId: String(ctx.from.id) },
+      },
+    });
+    if (!link) return ctx.answerCbQuery("Доступ уже отключён");
+    await prisma.supportLink.update({
+      where: { id: link.id },
+      data: { status: "revoked", revokedAt: new Date(), inviteTokenHash: null },
+    });
+    await ctx.answerCbQuery("Доступ отключён");
+    return ctx.editMessageText(`Доступ для «${link.label}» отключён. Этот человек больше ничего не видит.`);
+  });
 
   bot.help((ctx) => miniAppReply(ctx, "Всё управление через приложение. Нажмите кнопку ниже."));
   bot.on(message("text"), (ctx) => miniAppReply(ctx, "Нажмите кнопку ниже, чтобы открыть приложение."));

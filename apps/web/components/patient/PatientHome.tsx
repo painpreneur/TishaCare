@@ -50,8 +50,18 @@ export default function PatientHome() {
         }
         router.replace(withDevTelegramIdParam(`${base}${PATIENT_START_PATH}`));
       })
-      .catch(() => {
+      .catch(async () => {
         if (!active) return;
+        if (base === "/miniapp") {
+          // Not a patient: maybe a relative who opened the app from the bot menu.
+          const r = await fetch("/api/miniapp/support", { headers: miniAppAuthHeaders() }).catch(() => null);
+          const d = r?.ok ? await r.json().catch(() => null) : null;
+          if (!active) return;
+          if (d?.people?.length) {
+            router.replace(withDevTelegramIdParam("/miniapp/support"));
+            return;
+          }
+        }
         setError(
           base === "/app"
             ? "Сессия истекла. Войдите заново."

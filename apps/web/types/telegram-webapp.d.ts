@@ -11,6 +11,7 @@ declare global {
         isFullscreen?: boolean;
         ready: () => void;
         expand: () => void;
+        openTelegramLink?: (url: string) => void;
         isVersionAtLeast: (version: string) => boolean;
         requestFullscreen?: () => void;
         disableVerticalSwipes?: () => void;

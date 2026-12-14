@@ -52,7 +52,10 @@ export default function PatientShell({ children }: { children: ReactNode }) {
     setSheetOpen(false);
   }, [pathname]);
 
-  const bare = BARE_PATHS.includes(sub) || (sub === "/profile" && onboarding);
+  // Supporter screens (/support/*) belong to a relative, not the patient: no
+  // patient tab bar, and no patient-only fetches below.
+  const bare =
+    BARE_PATHS.includes(sub) || (sub === "/profile" && onboarding) || sub === "/support" || sub.startsWith("/support/");
 
   useEffect(() => {
     if (bare) return;

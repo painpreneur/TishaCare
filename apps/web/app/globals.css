@@ -3865,6 +3865,179 @@ table.responses td {
   from { opacity: 0; transform: translateY(12px); }
 }
 
+/* ── Patient app on a wide screen (≥1024px by width): left menu + wide centre.
+   Below 1024px none of this applies and the phone layout above is untouched. */
+.patient-side {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .miniapp-page:has(> .patient-shell) {
+    max-width: none;
+    padding: calc(20px + var(--app-inset-top)) 20px 32px;
+  }
+  .patient-shell {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 860px);
+    justify-content: center;
+    align-items: start;
+    gap: 24px;
+    padding-bottom: 0;
+  }
+  .patient-topbar,
+  .patient-tabbar,
+  .patient-sheet-backdrop {
+    display: none;
+  }
+  .patient-main {
+    min-width: 0;
+  }
+  .achievement-toast-wrap {
+    top: calc(16px + var(--app-inset-top));
+  }
+
+  .patient-side {
+    position: sticky;
+    top: calc(20px + var(--app-inset-top));
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    /* Full height, so «Мои врачи и близкие» and the profile sit at the bottom. */
+    height: calc(100vh - 52px - var(--app-inset-top));
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px;
+    border: 1px solid #e6eaf0;
+    border-radius: 16px;
+    background: #fff;
+  }
+  .patient-side__record {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #4f6bfe;
+    color: #fff;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(79, 107, 254, 0.3);
+    transition: background-color 0.15s ease;
+  }
+  .patient-side__record:hover,
+  .patient-side__record[aria-expanded="true"] {
+    background: #3d57e0;
+  }
+  .patient-side__plus {
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1;
+  }
+  .patient-side__record-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px 0;
+    animation: patient-fade 0.15s ease;
+  }
+  .patient-side__record-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 8px;
+    border-radius: 10px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .patient-side__record-item .patient-sheet__icon {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+  }
+  .patient-side__record-item:hover,
+  .patient-side__record-item.is-active {
+    background: #f4f6f8;
+  }
+  .patient-side__nav,
+  .patient-side__bottom {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .patient-side__nav {
+    margin-top: 8px;
+  }
+  .patient-side__bottom {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid #eef1f4;
+  }
+  .patient-side__link,
+  .patient-side__safety {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    color: #465063;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.25;
+    text-decoration: none;
+  }
+  .patient-side__link:hover {
+    background: #f4f6f8;
+  }
+  .patient-side__link.is-active {
+    background: #eef1ff;
+    color: #3a52d6;
+  }
+  .patient-side__icon {
+    flex: none;
+    width: 22px;
+    text-align: center;
+    font-size: 17px;
+    line-height: 1;
+  }
+  .patient-side__link:not(.is-active) .patient-side__icon {
+    filter: grayscale(0.6);
+    opacity: 0.8;
+  }
+  /* Always on view, one click from any screen (clinical requirement). */
+  .patient-side__safety {
+    margin: 8px 0;
+    border: 1px solid #f3d6d6;
+    background: #fff6f6;
+    color: #a02828;
+  }
+  .patient-side__safety:hover,
+  .patient-side__safety.is-active {
+    background: #ffeaea;
+    border-color: #ebb9b9;
+  }
+  .patient-side__dot {
+    width: 9px;
+    height: 9px;
+    margin-left: auto;
+    flex: none;
+    border-radius: 50%;
+    background: #e5484d;
+  }
+  .patient-side__record:focus-visible,
+  .patient-side__link:focus-visible,
+  .patient-side__safety:focus-visible,
+  .patient-side__record-item:focus-visible {
+    outline: 2px solid #4f6bfe;
+    outline-offset: 2px;
+  }
+}
+
 .patient-profile-link {
   display: flex;
   align-items: center;

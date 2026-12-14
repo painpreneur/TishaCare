@@ -435,7 +435,7 @@ export default function MedicationsPanel() {
             <p className="hint" style={{ marginTop: 0 }}>
               Добавляйте препараты, которые уже принимаете. Если вас наблюдает врач, лучше
               подключить его в{" "}
-              <Link href={withDevTelegramIdParam(`${base}/care`)}>«Мои врачи»</Link> — тогда
+              <Link href={withDevTelegramIdParam(`${base}/care`)}>«Мои врачи и близкие»</Link>, тогда
               назначения и контроль переносимости ведёт он.
             </p>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-// The doctor's own connect code. A patient types it into "Мои врачи" in the
+// The doctor's own connect code. A patient types it into "Мои врачи и близкие" in the
 // app; the request then shows up on the dashboard as "Запросы на подключение".
 //   variant="full"   — the section on /dashboard/settings (code + explanation)
 //   variant="inline" — one compact line on the dashboard, links to settings
@@ -48,7 +48,7 @@ export default function DoctorConnectCode({
       </div>
       <p className="hint">
         Дайте его пациенту (в сообщении, на визитке, на стойке). Пациент вводит код в приложении
-        в разделе «Мои врачи», а вы подтверждаете запрос на дашборде, в «Запросах на подключение».
+        в разделе «Мои врачи и близкие», а вы подтверждаете запрос на дашборде, в «Запросах на подключение».
         Если пациент даёт свой код — используйте «+ Подключить пациента».
       </p>
     </>

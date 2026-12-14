@@ -12,6 +12,9 @@ import { useTypingMode } from "@/lib/useTypingMode";
 // Top row: «План на трудный момент» (left, one tap from any screen, a clinical
 // requirement) and «Мои врачи и близкие» (right). Bottom bar in the thumb zone with the
 // record action in the middle: «＋» opens a sheet with Чек-ин / Сон / Мысль.
+// From 1024px wide (width only, not device type) the same shell lays out as a
+// left menu plus a wider centre column. Both navs are rendered and CSS shows
+// one of them, so the phone markup and behaviour stay exactly as they were.
 
 type Tab = { path: string; icon: string; label: string };
 
@@ -29,6 +32,9 @@ const RECORD_ACTIONS: { path: string; icon: string; title: string; desc: string 
   { path: "/sleep", icon: "😴", title: "Сон", desc: "Когда лёг и когда встал" },
   { path: "/thoughts", icon: "📓", title: "Мысль", desc: "Записать, что беспокоит" },
 ];
+
+// Left menu order on a wide screen: Динамика is the start screen.
+const SIDE_TABS: Tab[] = [RIGHT_TABS[0], ...LEFT_TABS, RIGHT_TABS[1]];
 
 // Screens that run before the patient is set up, or need the whole screen.
 const BARE_PATHS = ["", "/intro", "/consent", "/cognitive-test"];
@@ -102,8 +108,79 @@ export default function PatientShell({ children }: { children: ReactNode }) {
     </Link>
   );
 
+  const sideLink = (t: Tab, extra?: ReactNode) => (
+    <Link
+      key={t.path}
+      href={href(t.path)}
+      className={`patient-side__link${isActive(t.path) ? " is-active" : ""}`}
+      aria-current={isActive(t.path) ? "page" : undefined}
+    >
+      <span className="patient-side__icon" aria-hidden>
+        {t.icon}
+      </span>
+      <span className="patient-side__label">{t.label}</span>
+      {extra}
+    </Link>
+  );
+
   return (
     <div className="patient-shell">
+      <aside className="patient-side" aria-label="Меню">
+        <button
+          type="button"
+          className={`patient-side__record${recordActive || sheetOpen ? " is-active" : ""}`}
+          aria-expanded={sheetOpen}
+          onClick={() => setSheetOpen((o) => !o)}
+        >
+          <span className="patient-side__plus" aria-hidden>
+            {sheetOpen ? "×" : "+"}
+          </span>
+          Сделать запись
+        </button>
+        {sheetOpen && (
+          <div className="patient-side__record-list">
+            {RECORD_ACTIONS.map((a) => (
+              <Link
+                key={a.path}
+                href={href(a.path)}
+                className={`patient-side__record-item${isActive(a.path) ? " is-active" : ""}`}
+              >
+                <span className="patient-sheet__icon" aria-hidden>
+                  {a.icon}
+                </span>
+                <span>
+                  <span className="patient-sheet__name">{a.title}</span>
+                  <span className="patient-sheet__desc">{a.desc}</span>
+                </span>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        <nav className="patient-side__nav" aria-label="Разделы">
+          {SIDE_TABS.map((t) => sideLink(t))}
+        </nav>
+
+        <Link
+          href={href("/safety")}
+          className={`patient-side__safety${isActive("/safety") ? " is-active" : ""}`}
+          aria-current={isActive("/safety") ? "page" : undefined}
+        >
+          <span className="patient-side__icon" aria-hidden>
+            🛟
+          </span>
+          План на трудный момент
+        </Link>
+
+        <div className="patient-side__bottom">
+          {sideLink(
+            { path: "/care", icon: "🤝", label: "Мои врачи и близкие" },
+            doctorDot && <span className="patient-side__dot" aria-label="есть новое сообщение" />,
+          )}
+          {sideLink({ path: "/profile", icon: "⚙️", label: "Профиль и настройки" })}
+        </div>
+      </aside>
+
       <div className="patient-topbar">
         <Link
           href={href("/safety")}
@@ -120,7 +197,7 @@ export default function PatientShell({ children }: { children: ReactNode }) {
         </Link>
       </div>
 
-      {children}
+      <div className="patient-main">{children}</div>
 
       <AchievementToast />
 

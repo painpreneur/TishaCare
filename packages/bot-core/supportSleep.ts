@@ -13,12 +13,13 @@
 export const SLEEP_USUAL_DAYS = 30;
 /** Fewer nights than this with data: no "usual" yet. */
 export const SLEEP_MIN_USUAL_NIGHTS = 5;
-/** The recent nights the summary line talks about. */
-export const SLEEP_RECENT_NIGHTS = 3;
 /** Hours away from usual that make a night "far off". */
 export const SLEEP_GAP_HOURS = 2;
 /** Short nights in a row that make the alert. */
 export const SLEEP_SHORT_RUN = 2;
+/** The recent nights the summary line talks about: the same nights the alert
+ * looks at, so the screen never says "as usual" while the bot says "short". */
+export const SLEEP_RECENT_NIGHTS = SLEEP_SHORT_RUN;
 
 export interface Night {
   /** YYYY-MM-DD, the morning */

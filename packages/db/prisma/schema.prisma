@@ -686,9 +686,12 @@ model SupportLink {
   alertNoCheckinDays    Int?
   alertLowMood          Boolean   @default(false)
   alertMissedMeds       Boolean   @default(false)
+  // Sleep at least 2 h under this person's usual 2 nights in a row (scope "mood").
+  alertShortSleep       Boolean   @default(false)
   alertNoCheckinSentAt  DateTime?
   alertLowMoodSentAt    DateTime?
   alertMissedMedsSentAt DateTime?
+  alertShortSleepSentAt DateTime?
 
   // Знаки поддержки (stage 4): the supporter can send a ready-made warm phrase;
   // the patient can turn receiving them off per person.

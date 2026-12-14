@@ -21,12 +21,27 @@ import {
   type SupportScope,
 } from "./supportScope";
 
-function alertsOf(l: { alertNoCheckinDays: number | null; alertLowMood: boolean; alertMissedMeds: boolean }): SupportAlerts {
-  return { noCheckinDays: l.alertNoCheckinDays, lowMood: l.alertLowMood, missedMeds: l.alertMissedMeds };
+function alertsOf(l: {
+  alertNoCheckinDays: number | null;
+  alertLowMood: boolean;
+  alertMissedMeds: boolean;
+  alertShortSleep: boolean;
+}): SupportAlerts {
+  return {
+    noCheckinDays: l.alertNoCheckinDays,
+    lowMood: l.alertLowMood,
+    missedMeds: l.alertMissedMeds,
+    shortSleep: l.alertShortSleep,
+  };
 }
 
 function alertColumns(a: SupportAlerts) {
-  return { alertNoCheckinDays: a.noCheckinDays, alertLowMood: a.lowMood, alertMissedMeds: a.missedMeds };
+  return {
+    alertNoCheckinDays: a.noCheckinDays,
+    alertLowMood: a.lowMood,
+    alertMissedMeds: a.missedMeds,
+    alertShortSleep: a.shortSleep,
+  };
 }
 
 // «Близкие»: a patient lets a relative or friend follow along. The patient
@@ -452,6 +467,7 @@ async function buildSupportedPerson(l: {
   alertNoCheckinDays: number | null;
   alertLowMood: boolean;
   alertMissedMeds: boolean;
+  alertShortSleep: boolean;
   messagesEnabled: boolean;
   patient: { name: string; timezone: string };
 }): Promise<SupportedPerson> {
@@ -701,6 +717,7 @@ export async function supportersForDoctor(patientId: string) {
           alertNoCheckinDays: true,
           alertLowMood: true,
           alertMissedMeds: true,
+          alertShortSleep: true,
         },
       },
     },

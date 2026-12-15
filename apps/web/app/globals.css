@@ -4645,19 +4645,31 @@ table.responses td {
 .dose-grid__legend .dose-grid__cell:first-child {
   margin-left: 0;
 }
-/* The dose grid folds under its flag; the summary is a small text toggle. */
-.dose-grid-fold { margin-top: 4px; width: 100%; }
+/* The dose grid folds under its flag; the summary is a button-like pill so it
+   reads as "there is more here", with its text switching on open. */
+.dose-grid-fold { margin-top: 8px; width: 100%; }
 .dose-grid-fold > summary {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 13px;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #cfd8ff;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 500;
   color: #3a52d6;
   cursor: pointer;
   list-style: none;
   user-select: none;
 }
+.dose-grid-fold > summary:hover { background: #eef1ff; }
 .dose-grid-fold > summary::-webkit-details-marker { display: none; }
-.dose-grid-fold > summary::after { content: "▾"; font-size: 11px; transition: transform 0.15s; }
+.dose-grid-fold > summary::after { content: "▾"; font-size: 12px; transition: transform 0.15s; }
 .dose-grid-fold[open] > summary::after { transform: rotate(180deg); }
-.dose-grid-fold > summary:focus-visible { outline: 2px solid #4f6bfe; outline-offset: 2px; border-radius: 4px; }
+.dose-grid-fold > summary:focus-visible { outline: 2px solid #4f6bfe; outline-offset: 2px; }
+.dose-grid-fold__icon { font-size: 15px; line-height: 1; }
+.dose-grid-fold__hide,
+.dose-grid-fold[open] .dose-grid-fold__show { display: none; }
+.dose-grid-fold[open] .dose-grid-fold__hide { display: inline; }

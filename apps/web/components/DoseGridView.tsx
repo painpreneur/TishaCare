@@ -24,7 +24,13 @@ export default function DoseGridView({ grid }: { grid: DoseGrid }) {
   const heads = grid.days.map(dayHead);
   return (
     <details className="dose-grid-fold">
-      <summary>Приёмы по дням</summary>
+      <summary>
+        <span className="dose-grid-fold__icon" aria-hidden>
+          ▦
+        </span>
+        <span className="dose-grid-fold__show">Показать приёмы по дням</span>
+        <span className="dose-grid-fold__hide">Скрыть приёмы</span>
+      </summary>
       <div className="dose-grid">
         {grid.meds.map((m) => (
           <div key={m.medicationId} className="dose-grid__med">

@@ -4561,3 +4561,81 @@ table.responses td {
 .retention-tile__value.is-empty { font-size: 16px; font-weight: 500; color: #9aa4b2; }
 .retention-tile__count { font-size: 14px; color: #1c2530; }
 .retention-tile__note { font-size: 12px; color: #9aa4b2; line-height: 1.35; }
+
+/* Dose grid under the «пропущено N доз» flag: a week of doses per drug,
+   days across, dose times down. Colours match the medication strip. */
+.dose-grid {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+.dose-grid__name {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.dose-grid__table {
+  display: grid;
+  gap: 4px;
+  align-items: center;
+  max-width: 520px;
+}
+.dose-grid__row {
+  display: contents;
+}
+.dose-grid__day {
+  font-size: 11px;
+  color: #6b7684;
+  text-align: center;
+  white-space: nowrap;
+}
+.dose-grid__time {
+  font-size: 12px;
+  color: #6b7684;
+  padding-right: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.dose-grid__cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dose-grid__cell.is-taken {
+  background: #e3f4ea;
+  color: #2f7d4f;
+}
+.dose-grid__cell.is-skipped {
+  background: #fde8e8;
+  color: #b42318;
+  border: 1px solid #f5b5b0;
+}
+.dose-grid__cell.is-unanswered {
+  background: #eef1f4;
+}
+.dose-grid__cell.is-upcoming {
+  border: 1px dashed #d5dbe3;
+}
+.dose-grid__legend {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  color: #6b7684;
+}
+.dose-grid__legend .dose-grid__cell {
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  margin-left: 8px;
+}
+.dose-grid__legend .dose-grid__cell:first-child {
+  margin-left: 0;
+}

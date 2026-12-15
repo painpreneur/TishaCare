@@ -59,6 +59,7 @@ import {
 } from "@/lib/depotCoverage";
 import { buildPatientInsights } from "@/lib/insights";
 import { assessPatient } from "@/lib/triage";
+import DoseGridView from "@/components/DoseGridView";
 import { doctorDamLine } from "@/lib/gamification";
 import { medsToNumber } from "@/lib/checkin";
 import { parseEmotions, emotionLabels } from "@/lib/thoughts";
@@ -599,7 +600,10 @@ export default async function PatientPage({
                 <h4>Требуют внимания</h4>
                 <ul>
                   {triage.flags.map((f) => (
-                    <li key={f.kind}>{f.label}</li>
+                    <li key={f.kind}>
+                      {f.label}
+                      {f.grid && <DoseGridView grid={f.grid} />}
+                    </li>
                   ))}
                 </ul>
               </div>

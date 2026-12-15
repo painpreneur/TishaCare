@@ -14,7 +14,7 @@ import {
 // «Близкие», stage 3: bot messages to a supporter when something may be off.
 // Every alert is opt-in by the patient per link (SupportLink.alert*), and each
 // fires once per episode: an episode is a gap without check-ins, or a run of
-// low-mood / missed-meds days. The *SentAt field marks the episode it was sent
+// low-mood / mostly-missed-meds days. The *SentAt field marks the episode it was sent
 // for; a new message goes out only when a new episode starts.
 //
 // The wording never blames and never reports content (no notes, no drug names):
@@ -99,10 +99,13 @@ export function lowMoodEpisode(
 }
 
 /**
- * At least one dose skipped on each of the last SUPPORT_ALERT_RUN_DAYS days,
- * ending yesterday (today's doses may still be ahead). Per-dose intakes are
- * the source; without them, the check-in's "no"/"partial" answer. Unanswered
- * doses are missing data, never a miss.
+ * Most of the day's doses skipped on each of the last SUPPORT_ALERT_RUN_DAYS
+ * days, ending yesterday (today's doses may still be ahead). A day counts when
+ * at least half of its answered doses were skipped: one evening dose missed
+ * out of three is forgetfulness, not "days without meds", and must not worry a
+ * relative. Per-dose intakes are the source; without them, the check-in's "no"
+ * (a "partial" answer says nothing about how much). Unanswered doses are
+ * missing data, never a miss. Days are the patient's own calendar days.
  */
 export function missedMedsEpisode(
   intakes: { scheduledFor: Date; status: string }[],
@@ -111,20 +114,23 @@ export function missedMedsEpisode(
   sentAt: Date | null,
   now: Date
 ): Date | null {
-  const skipped = new Set<string>();
-  const answeredIntakeDays = new Set<string>();
+  const byDay = new Map<string, { taken: number; skipped: number }>();
   for (const i of intakes) {
     if (i.status !== "taken" && i.status !== "skipped") continue;
     const k = dayKeyIn(i.scheduledFor, tz);
-    answeredIntakeDays.add(k);
-    if (i.status === "skipped") skipped.add(k);
+    const d = byDay.get(k) ?? { taken: 0, skipped: 0 };
+    if (i.status === "taken") d.taken++;
+    else d.skipped++;
+    byDay.set(k, d);
   }
+  const missed = new Set<string>();
+  for (const [k, d] of byDay) if (d.skipped > 0 && d.skipped >= d.taken) missed.add(k);
   for (const c of checkIns) {
     const k = dayKeyIn(c.date, tz);
-    if (!answeredIntakeDays.has(k) && (c.medsStatus === "no" || c.medsStatus === "partial")) skipped.add(k);
+    if (!byDay.has(k) && c.medsStatus === "no") missed.add(k);
   }
   const days = recentDays(now, tz, SUPPORT_ALERT_RUN_DAYS, true);
-  if (!days.every((d) => skipped.has(d))) return null;
+  if (!days.every((d) => missed.has(d))) return null;
   return runDue(days, sentAt);
 }
 
@@ -187,7 +193,7 @@ export function lowMoodText(name: string): string {
 
 export function missedMedsText(name: string): string {
   return (
-    `${name}: несколько дней подряд пропуски лекарств.\n\n` +
+    `${name}: несколько дней подряд пропущена большая часть приёмов лекарств.\n\n` +
     "Упрекать не нужно. Лучше мягко спросить, всё ли в порядке и не нужна ли помощь. Если пропуски продолжаются, это повод обсудить их с врачом."
   );
 }

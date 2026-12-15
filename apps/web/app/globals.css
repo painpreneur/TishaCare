@@ -4561,3 +4561,8 @@ table.responses td {
 .retention-tile__value.is-empty { font-size: 16px; font-weight: 500; color: #9aa4b2; }
 .retention-tile__count { font-size: 14px; color: #1c2530; }
 .retention-tile__note { font-size: 12px; color: #9aa4b2; line-height: 1.35; }
+/* Visit mode: section ready state. Sections mark themselves on leave; the
+   button only un-marks (or marks early). */
+.visit-ready { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+.visit-ready-mark { font-size: 14px; color: #1f7a3d; font-weight: 600; }
+.visit-ready-hint { font-size: 13px; color: #6b7684; }

@@ -69,6 +69,9 @@ const todayIso = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
+// How long a section has to stay open to count as looked at when leaving it.
+const AUTO_READY_MS = 3000;
+
 export default function VisitMode(props: Props) {
   const { patientId, encounterId, startedAt, overview, prevVisit, today, scaleBase, complaintBase } = props;
   const router = useRouter();
@@ -143,17 +146,41 @@ export default function VisitMode(props: Props) {
   // ── updates ─────────────────────────────────────────────────────────────
   const setField = (f: keyof VisitFields) => (e: React.ChangeEvent<HTMLTextAreaElement>) =>
     setFields((prev) => ({ ...prev, [f]: e.target.value }));
-  // Leaving «Обзор» for another section counts as having looked at it: it has
-  // nothing to fill in, so the doctor shouldn't have to press «Просмотрено».
-  // Other sections need real work and keep their manual «готов».
+  // Leaving a section marks it ready by itself, so the doctor doesn't press a
+  // button after every part of the talk. Only if the section was really looked
+  // at: open for AUTO_READY_MS, or something in it was changed; clicking
+  // through the list marks nothing. «Обзор» has nothing to fill in and counts
+  // at once. «Флаги» never: each flag needs its own answer. A section the
+  // doctor un-marked by hand stays un-marked until they mark it again.
+  const entered = useRef({ at: Date.now(), snap: "" });
+  const unmarked = useRef(new Set<VisitSectionId>());
+  const contentSnap = () => {
+    const { ready: _ready, flagAcks: _acks, ...rest } = latest.current.ws;
+    return JSON.stringify({ fields: latest.current.fields, rest });
+  };
+  useEffect(() => {
+    entered.current = { at: Date.now(), snap: contentSnap() };
+    // only on section change: the snapshot is the section's starting point
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section]);
+  const leaveSection = () => {
+    if (section === "flags" || unmarked.current.has(section)) return;
+    const looked =
+      section === "overview" ||
+      Date.now() - entered.current.at >= AUTO_READY_MS ||
+      contentSnap() !== entered.current.snap;
+    if (!looked) return;
+    setWs((w) => (w.ready.includes(section) ? w : { ...w, ready: [...w.ready, section] }));
+  };
   const goToSection = (id: VisitSectionId) => {
-    if (section === "overview" && id !== "overview") {
-      setWs((w) => (w.ready.includes("overview") ? w : { ...w, ready: [...w.ready, "overview"] }));
-    }
+    if (id !== section) leaveSection();
     setSection(id);
   };
-  const toggleReady = (id: VisitSectionId) =>
+  const toggleReady = (id: VisitSectionId) => {
+    if (ws.ready.includes(id)) unmarked.current.add(id);
+    else unmarked.current.delete(id);
     setWs((w) => ({ ...w, ready: w.ready.includes(id) ? w.ready.filter((x) => x !== id) : [...w.ready, id] }));
+  };
   const ackFlag = (key: string, a: FlagAck) =>
     setWs((w) => {
       const flagAcks = { ...w.flagAcks };
@@ -260,7 +287,10 @@ export default function VisitMode(props: Props) {
         </div>
         <span className={`visit-save visit-save-${save}`}>{saveLabel}</span>
         {screen === "sections" ? (
-          <button type="button" className="visit-btn visit-btn-primary" onClick={() => setScreen("assemble")}>
+          <button type="button" className="visit-btn visit-btn-primary" onClick={() => {
+              leaveSection();
+              setScreen("assemble");
+            }}>
             Собрать протокол
           </button>
         ) : (
@@ -298,13 +328,18 @@ export default function VisitMode(props: Props) {
             <div className="visit-main-head">
               <h1>{sectionLabel}</h1>
               {section !== "flags" && (
-                <button
-                  type="button"
-                  className={`visit-btn${readyOf(section) ? " visit-btn-done" : ""}`}
-                  onClick={() => toggleReady(section)}
-                >
-                  {readyOf(section) ? "✓ Раздел готов" : section === "overview" ? "Просмотрено" : "Отметить раздел готовым"}
-                </button>
+                <div className="visit-ready">
+                  {readyOf(section) ? (
+                    <span className="visit-ready-mark">✓ Раздел готов</span>
+                  ) : (
+                    unmarked.current.has(section) || (
+                      <span className="visit-ready-hint">Отметится сам, когда перейдёте к другому разделу</span>
+                    )
+                  )}
+                  <button type="button" className="visit-btn" onClick={() => toggleReady(section)}>
+                    {readyOf(section) ? "Снять отметку" : "Отметить готовым"}
+                  </button>
+                </div>
               )}
             </div>
 

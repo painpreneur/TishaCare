@@ -3,6 +3,7 @@
 // into protocol sections at the end, and finishing turns the in_progress
 // Encounter into a done record with a frozen snapshot of what was reviewed.
 
+import type { DoseGrid } from "@/lib/doseGrid";
 import { emptyTherapy, parseTherapy, type TherapyWorkspace } from "./visitTherapy";
 import { allPlanItems, emptyPlan, parsePlan, planProtocolLines, type PlanReview, type PlanWorkspace } from "./visitPlan";
 import { emptyScales, parseScales, type ScaleBase, type ScaleWorkspace } from "./visitScales";
@@ -307,7 +308,8 @@ export interface VisitOverview {
   /** latest score per questionnaire in the last 90 days, with the one before */
   scales?: { title: string; score: number; date: string; prev: number | null }[];
   diagnoses: { code: string; name: string; primary: boolean }[];
-  flags: { key: string; kind: string; label: string }[];
+  /** grid: meds_missed only, the week of doses behind its label */
+  flags: { key: string; kind: string; label: string; grid?: DoseGrid }[];
 }
 
 export interface PrevPlanItem {

@@ -216,6 +216,6 @@ export async function buildVisitOverview(patientId: string, until: Date): Promis
     scales,
     prevPlan,
     diagnoses: patient.diagnoses,
-    flags: triage.flags.map((f, i) => ({ key: keys[i], kind: f.kind, label: f.label })),
+    flags: triage.flags.map((f, i) => ({ key: keys[i], kind: f.kind, label: f.label, ...(f.grid ? { grid: f.grid } : {}) })),
   };
 }

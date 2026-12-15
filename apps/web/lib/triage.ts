@@ -2,7 +2,8 @@ import { MDQ_CODE, MDQ_MAX_SCORE, PHQ9_CODE, PHQ9_ITEM9_INDEX, localToday } from
 import { coverageNow } from "@/lib/depotCoverage";
 import { readSteps } from "@tishacare/db";
 import { isPoorlyTolerated } from "@/lib/medication";
-import { skippedDays, skipStreaks, type IntakeLike } from "@/lib/intakes";
+import { skipStreaks, type IntakeLike } from "@/lib/intakes";
+import { buildDoseGrid, dayKeyIn, lastDays, type DoseGrid } from "@/lib/doseGrid";
 
 // Deterministic per-patient triage for the doctor's dashboard. Every flag is a
 // plain statement of what the self-report data shows, and each says why it is
@@ -13,7 +14,7 @@ const DAY = 24 * 60 * 60 * 1000;
 // Thresholds — kept here so they are easy to tune in one place.
 export const NO_CHECKIN_DAYS = 4; // silence this long is worth surfacing
 export const MOOD_DROP = 0.7; // drop in the −2…+2 weekly average
-export const MEDS_MISSED_MIN = 2; // "not taken" days in the last week
+export const MEDS_MISSED_MIN = 2; // skipped doses (or "no" check-in days) in the last week
 
 export const TITRATION_GAP_DAYS = 5; // days off a titrated drug worth a re-titration check
 export const RASH_DAYS = 14; // a rash report stays on the attention list this long
@@ -22,10 +23,10 @@ export const RASH_DAYS = 14; // a rash report stays on the attention list this l
  * Latest run of days where doses were skipped and none taken; days with no
  * answer at all are stepped over (missing data, not a miss).
  */
-function skippedDayRun(intakes: IntakeLike[]): number {
+function skippedDayRun(intakes: IntakeLike[], tz: string): number {
   const byDay = new Map<string, { taken: number; skipped: number }>();
   for (const i of intakes) {
-    const k = new Date(i.scheduledFor).toISOString().slice(0, 10);
+    const k = dayKeyIn(i.scheduledFor, tz);
     const d = byDay.get(k) ?? { taken: 0, skipped: 0 };
     if (i.status === "taken") d.taken++;
     if (i.status === "skipped") d.skipped++;
@@ -50,6 +51,8 @@ export interface TriageFlag {
     | "phq9_self_harm"
     | "rash";
   label: string;
+  /** meds_missed: the week of doses behind the label, for the grid under it */
+  grid?: DoseGrid;
 }
 
 export interface TriageInput {
@@ -107,6 +110,21 @@ function dayWord(n: number): string {
   return `${n} дней`;
 }
 
+/** "пропущена 1 доза", "пропущено 2 дозы", "пропущено 6 доз" */
+function skippedDoses(n: number): string {
+  const m100 = n % 100;
+  const m10 = n % 10;
+  if (m100 >= 11 && m100 <= 14) return `пропущено ${n} доз`;
+  if (m10 === 1) return `пропущена ${n} доза`;
+  if (m10 >= 2 && m10 <= 4) return `пропущено ${n} дозы`;
+  return `пропущено ${n} доз`;
+}
+
+/** "в 1 дне", "в 3 днях" */
+function inDays(n: number): string {
+  return n % 10 === 1 && n % 100 !== 11 ? `в ${n} дне` : `в ${n} днях`;
+}
+
 function doseWord(n: number): string {
   const m100 = n % 100;
   const m10 = n % 10;
@@ -147,17 +165,39 @@ export function assessPatient(input: TriageInput): TriageResult {
     });
   }
 
-  // 3. Missed medication over the last week: days the check-in said "no" plus
-  // days with a dose explicitly skipped in the bot. Unanswered doses are
-  // missing data and never count here. A run of skips of one drug (the
-  // latest answered doses, unanswered ones stepped over) is named on its own.
+  // 3. Missed medication over the last week (7 calendar days in the patient's
+  // timezone, today included). Counted in doses, per drug: one evening dose
+  // skipped out of three is "1 из 3", not a day without meds. "Nothing taken"
+  // is said only of days where every answered dose was skipped. Unanswered
+  // doses are missing data and never count. Check-in "no" answers count only
+  // on days with no dose answers (patients without dose reminders). A run of
+  // skips of one drug (the latest answered doses) is named on its own.
   // Depot injections are judged by their own date, not by daily skips.
-  const oralIds = new Set(input.medications.filter((m) => m.form !== "depot" && m.id).map((m) => m.id));
+  const tz = input.timezone ?? "Europe/Moscow";
+  const oralMeds = input.medications.filter(
+    (m): m is typeof m & { id: string } => m.form !== "depot" && !!m.id
+  );
+  const oralIds = new Set(oralMeds.map((m) => m.id));
   const intakes = (input.intakes ?? []).filter((i) => oralIds.has(i.medicationId));
-  const missedDays = new Set([
-    ...last7.filter((c) => c.medsStatus === "no").map((c) => c.date.toISOString().slice(0, 10)),
-    ...skippedDays(intakes, now - 7 * DAY, now + DAY),
-  ]);
+  const grid = buildDoseGrid(
+    intakes,
+    oralMeds.map((m) => ({ id: m.id, name: m.name ?? "Препарат" })),
+    tz,
+    now
+  );
+  const week = new Set(lastDays(now, tz));
+  const answeredDays = new Set(
+    intakes
+      .filter((i) => i.status === "taken" || i.status === "skipped")
+      .map((i) => dayKeyIn(i.scheduledFor, tz))
+  );
+  const noCheckinDays = new Set(
+    input.checkIns
+      .filter((c) => c.medsStatus === "no")
+      .map((c) => dayKeyIn(c.date, tz))
+      .filter((k) => week.has(k) && !answeredDays.has(k))
+  );
+  const skippedTotal = grid.meds.reduce((a, m) => a + m.skipped, 0);
   const names = new Map(
     input.medications.filter((m) => m.id && m.name).map((m) => [m.id as string, m.name as string])
   );
@@ -185,16 +225,26 @@ export function assessPatient(input: TriageInput): TriageResult {
   // restarted from the first step; the doctor decides.
   for (const m of input.medications) {
     if (!m.id || !readSteps(m.titrationSteps)) continue;
-    const gap = skippedDayRun((input.intakes ?? []).filter((i) => i.medicationId === m.id));
+    const gap = skippedDayRun((input.intakes ?? []).filter((i) => i.medicationId === m.id), tz);
     if (gap >= TITRATION_GAP_DAYS) {
       medsParts.push(`${m.name ?? "Препарат"}: перерыв ${dayWord(gap)} при титрации, проверьте, нужно ли начинать с первого шага`);
     }
   }
-  if (missedDays.size >= MEDS_MISSED_MIN) {
-    medsParts.push(`Препараты не приняты в ${dayWord(missedDays.size)} за неделю`);
+  if (skippedTotal >= MEDS_MISSED_MIN) {
+    for (const m of grid.meds) {
+      if (m.skipped === 0) continue;
+      const parts = [`${m.name}: ${skippedDoses(m.skipped)} из ${m.taken + m.skipped} за неделю`];
+      if (m.nothingTakenDays > 0) parts.push(`${inDays(m.nothingTakenDays)} не принято ничего`);
+      if (m.unanswered > 0) parts.push(`без ответа ${m.unanswered}`);
+      medsParts.push(parts.join(", "));
+    }
+  }
+  if (noCheckinDays.size >= MEDS_MISSED_MIN) {
+    medsParts.push(`По отметкам самочувствия препараты не приняты ${inDays(noCheckinDays.size)} за неделю`);
   }
   if (medsParts.length > 0) {
-    flags.push({ kind: "meds_missed", label: medsParts.join("; ") });
+    const showGrid = skippedTotal > 0 && grid.meds.length > 0;
+    flags.push({ kind: "meds_missed", label: medsParts.join("; "), ...(showGrid ? { grid } : {}) });
   }
 
   // 4. Poorly tolerated active medication.

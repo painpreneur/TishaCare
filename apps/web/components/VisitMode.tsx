@@ -1,5 +1,6 @@
 "use client";
 
+import DoseGridView from "@/components/DoseGridView";
 import VisitMoodTiles from "@/components/VisitMoodTiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -353,6 +354,7 @@ export default function VisitMode(props: Props) {
                           {a === "noted" ? "Учтено" : "Обсудили с пациентом"}
                         </button>
                       ))}
+                      {f.grid && <DoseGridView grid={f.grid} />}
                     </div>
                   ))}
                 </>

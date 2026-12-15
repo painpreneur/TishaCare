@@ -210,7 +210,7 @@ function AlertsPicker({
           onChange={(e) => onChange({ ...value, missedMeds: e.target.checked })}
         />
         <span>
-          Если пропуски лекарств 3 дня подряд
+          Если 3 дня подряд пропущена большая часть приёмов лекарств
           {!medsOk && <span className="support-alerts__note">нужен уровень «Расширенный»</span>}
         </span>
       </label>

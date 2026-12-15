@@ -78,7 +78,7 @@ export function describeAlerts(a: SupportAlerts): string[] {
   const out: string[] = [];
   if (a.noCheckinDays) out.push(`нет отметок ${a.noCheckinDays} ${a.noCheckinDays === 5 ? "дней" : "дня"}`);
   if (a.lowMood) out.push("сниженное настроение 3 дня подряд");
-  if (a.missedMeds) out.push("пропуски лекарств 3 дня подряд");
+  if (a.missedMeds) out.push("большая часть приёмов лекарств пропущена 3 дня подряд");
   if (a.shortSleep) out.push("сон намного меньше обычного 2 ночи подряд");
   return out;
 }

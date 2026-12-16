@@ -1,8 +1,8 @@
 "use client";
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } from "recharts";
-import { seasonRuns } from "@/lib/chartCalendar";
-import { SeasonStrip, SeasonLegend, seasonNames, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
+import { seasonRuns, monthBreaks } from "@/lib/chartCalendar";
+import { SeasonStrip, SeasonLegend, seasonNames, monthSeparators, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
 
 interface Point {
   date: string;
@@ -38,7 +38,9 @@ export default function QuestionnaireScoreChart({
 
   const rows = data.map((p, i) => ({ ...p, i }));
   const xDomain: [number, number] = [-0.5, data.length - 0.5];
-  const seasons = data.every((p) => p.t != null) ? seasonRuns(data.map((p) => p.t!)) : [];
+  const timed = data.every((p) => p.t != null);
+  const seasons = timed ? seasonRuns(data.map((p) => p.t!)) : [];
+  const breaks = timed ? monthBreaks(data.map((p) => p.t!)) : [];
 
   return (
     <div>
@@ -46,6 +48,7 @@ export default function QuestionnaireScoreChart({
         <LineChart data={rows} margin={seasons.length > 0 ? { ...MARGIN, top: SEASON_NAMES_TOP } : MARGIN}>
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
           {seasonNames(seasons, xDomain)}
+          {monthSeparators(breaks)}
           <XAxis
             type="number"
             dataKey="i"

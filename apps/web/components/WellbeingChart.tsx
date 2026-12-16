@@ -248,11 +248,16 @@ export default function WellbeingChart({
   const xDomain: [number, number] = byMonth
     ? [Math.min(toT(cutoff), points[0].t), Math.max(toT(todayKey), points[points.length - 1].t)]
     : [points[0].t, points[points.length - 1].t];
-  // 90 days: months + seasons; all time: seasons (lib/chartCalendar).
+  // 90 days and all time: months + seasons (lib/chartCalendar). All time
+  // can span years, so its months are short names ("окт"), and only while
+  // the history is 2 to 12 months long; otherwise just the separators.
+  const allTime = period === 0;
   const months =
-    byMonth
-      ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "month", narrow)
+    byMonth || allTime
+      ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "month", narrow || allTime)
       : [];
+  const spanDays = xDomain[1] - xDomain[0];
+  const monthLabels = byMonth || (allTime && spanDays >= 60 && months.length <= 13);
   const seasons =
     period === 0 || period === 90
       ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "season", narrow)
@@ -262,9 +267,14 @@ export default function WellbeingChart({
 
   const tickByT = new Map<number, string>();
   let xTicks: number[];
-  const labelled = months.filter((s) => s.x2 - s.x1 >= (narrow ? 6 : 9));
+  const labelled = monthLabels
+    ? months.filter((s) =>
+        byMonth ? s.x2 - s.x1 >= (narrow ? 6 : 9) : (s.x2 - s.x1) / Math.max(1, spanDays) >= (narrow ? 0.08 : 0.05)
+      )
+    : [];
   if (labelled.length > 0) {
-    // one centred tick per month, label = its date range; slivers stay unlabelled
+    // one centred tick per month, label = its date range (all time: "окт");
+    // slivers stay unlabelled
     xTicks = labelled.map((s) => (s.x1 + s.x2) / 2);
     labelled.forEach((s, i) => tickByT.set(xTicks[i], s.label));
   } else {

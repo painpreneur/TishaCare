@@ -39,14 +39,14 @@ const PERIODS = [
   { days: 0, label: "Всё время" },
 ];
 
-// "Всё время" at the doctor: faint seasonal backdrop, so a winter dip or a
-// summer high is visible at a glance.
+// "Всё время" at the doctor: seasons tint the sleep/meds strip under the
+// chart, so a winter dip or a summer high is visible at a glance.
 type Season = "winter" | "spring" | "summer" | "autumn";
 const SEASON: Record<Season, { label: string; color: string }> = {
   winter: { label: "зима", color: "#cde3fa" },
   spring: { label: "весна", color: "#fde4c8" },
   summer: { label: "лето", color: "#f9c48a" },
-  autumn: { label: "осень", color: "#ead6ac" },
+  autumn: { label: "осень", color: "#e3aa96" },
 };
 const seasonOf = (month: number): Season => // month 0…11
   month === 11 || month <= 1 ? "winter" : month <= 4 ? "spring" : month <= 7 ? "summer" : "autumn";
@@ -339,7 +339,6 @@ export default function WellbeingChart({
       .filter((_, i) => i % step === 0 || i === points.length - 1)
       .map((p) => p.t);
   }
-  const span = Math.max(1, xDomain[1] - xDomain[0]);
   const hasSleep = rows.some((r) => r.sleep != null);
   const hasMeds = rows.some((r) => r.meds != null);
 
@@ -365,23 +364,7 @@ export default function WellbeingChart({
       {picker}
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={rows} margin={margin}>
-          {seasons.map((s) => (
-            <ReferenceArea
-              key={s.key}
-              yAxisId="mood"
-              x1={s.x1}
-              x2={s.x2}
-              fill={SEASON[s.season!].color}
-              fillOpacity={0.6}
-              stroke="none"
-              label={
-                (s.x2 - s.x1) / span >= 0.07
-                  ? { value: s.label, position: "insideTopLeft", fontSize: 10, fill: "#6b7684" }
-                  : undefined
-              }
-            />
-          ))}
-          <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={seasons.length > 0 ? 0.35 : 0.6} />
+          <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={0.6} />
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" vertical={false} />
           <XAxis
             type="number"
@@ -460,7 +443,7 @@ export default function WellbeingChart({
         </ComposedChart>
       </ResponsiveContainer>
 
-      {(hasSleep || hasMeds || hasCover) && (
+      {(hasSleep || hasMeds || hasCover || seasons.length > 0) && (
         <ResponsiveContainer width="100%" height={hasCover ? 62 : 52}>
           <ComposedChart data={rows} margin={{ ...margin, top: 2 }}>
             <XAxis
@@ -544,6 +527,17 @@ export default function WellbeingChart({
             <i className="wb-dot" style={{ background: "#22b8b0" }} /> приём
             <i className="wb-dot" style={{ background: "#f2a93b" }} /> частично
             <i className="wb-dot wb-dot--empty" /> пропуск
+          </span>
+        )}
+        {seasons.length > 0 && (
+          <span>
+            {(Object.keys(SEASON) as Season[])
+              .filter((k) => seasons.some((x) => x.season === k))
+              .map((k) => (
+                <span key={k} style={{ marginRight: 8 }}>
+                  <i className="wb-swatch" style={{ background: SEASON[k].color }} /> {SEASON[k].label}
+                </span>
+              ))}
           </span>
         )}
         {doseLines.length > 0 && (

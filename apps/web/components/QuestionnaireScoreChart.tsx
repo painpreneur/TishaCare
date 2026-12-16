@@ -2,7 +2,7 @@
 
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine, ResponsiveContainer } from "recharts";
 import { seasonRuns } from "@/lib/chartCalendar";
-import { SeasonStrip, SeasonLegend } from "@/components/SeasonStrip";
+import { SeasonStrip, SeasonLegend, seasonNames, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
 
 interface Point {
   date: string;
@@ -43,8 +43,9 @@ export default function QuestionnaireScoreChart({
   return (
     <div>
       <ResponsiveContainer width="100%" height={height}>
-        <LineChart data={rows} margin={MARGIN}>
+        <LineChart data={rows} margin={seasons.length > 0 ? { ...MARGIN, top: SEASON_NAMES_TOP } : MARGIN}>
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
+          {seasonNames(seasons, xDomain)}
           <XAxis
             type="number"
             dataKey="i"

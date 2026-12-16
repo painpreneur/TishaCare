@@ -16,35 +16,26 @@ export function GrowTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaEle
   return <textarea ref={ref} rows={1} {...props} />;
 }
 
-interface Props {
-  /** the patient's anamnesis as it is in the card */
-  base: string | null;
-  /** the visit's edit, absent until the first change */
-  edit: { base: string; blocks: AnamnesisBlock[] } | undefined;
-  setEdit: (blocks: AnamnesisBlock[]) => void;
-}
-
 /**
- * Visit mode «Анамнез»: the card's blocks, each one editable in place, the
- * standard ones the patient lacks offered empty. Empty blocks drop out when
- * the visit is finished.
+ * Anamnesis blocks edited one by one: the heading above, the text in a field
+ * that grows. Blocks added here get a heading field. Shared by visit mode and
+ * the patient card; empty blocks drop out when the text is joined back.
  */
-export default function VisitAnamnesis({ base, edit, setEdit }: Props) {
-  const blocks = edit?.blocks ?? editableAnamnesis(base);
-  // blocks added at this visit get a heading field (lost on reload, harmless)
+export function AnamnesisEditor({ blocks, onChange }: { blocks: AnamnesisBlock[]; onChange: (b: AnamnesisBlock[]) => void }) {
+  // blocks added here get a heading field (lost on reload, harmless)
   const [added, setAdded] = useState<Set<number>>(() => new Set());
 
   const update = (i: number, patch: Partial<AnamnesisBlock>) =>
-    setEdit(blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+    onChange(blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
   const addBlock = () => {
     setAdded((s) => new Set(s).add(blocks.length));
-    setEdit([...blocks, { heading: "", body: "" }]);
+    onChange([...blocks, { heading: "", body: "" }]);
   };
 
   return (
     <div className="anamnesis-blocks visit-anamnesis">
       {blocks.map((b, i) => {
-        const id = `v-anam-${i}`;
+        const id = `anam-block-${i}`;
         return (
           <section key={i} className="anamnesis-block">
             {added.has(i) ? (
@@ -78,4 +69,20 @@ export default function VisitAnamnesis({ base, edit, setEdit }: Props) {
       </button>
     </div>
   );
+}
+
+interface Props {
+  /** the patient's anamnesis as it is in the card */
+  base: string | null;
+  /** the visit's edit, absent until the first change */
+  edit: { base: string; blocks: AnamnesisBlock[] } | undefined;
+  setEdit: (blocks: AnamnesisBlock[]) => void;
+}
+
+/**
+ * Visit mode «Анамнез»: the card's blocks, the standard ones the patient lacks
+ * offered empty. Empty blocks drop out when the visit is finished.
+ */
+export default function VisitAnamnesis({ base, edit, setEdit }: Props) {
+  return <AnamnesisEditor blocks={edit?.blocks ?? editableAnamnesis(base)} onChange={setEdit} />;
 }

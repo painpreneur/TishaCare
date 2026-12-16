@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AnamnesisText from "@/components/AnamnesisText";
+import { AnamnesisEditor } from "@/components/VisitAnamnesis";
+import { editableAnamnesis, joinAnamnesis, type AnamnesisBlock } from "@/lib/anamnesis";
 import DiagnosisEditor, { DiagnosisList, type DiagnosisDraft } from "@/components/DiagnosisEditor";
 
 interface Props {
@@ -17,14 +19,14 @@ interface Props {
 export default function EditAnamnesis({ patientId, anamnesis, birthDate, diagnoses, readOnly = false }: Props) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(anamnesis ?? "");
+  const [blocks, setBlocks] = useState<AnamnesisBlock[]>(() => editableAnamnesis(anamnesis));
   const [date, setDate] = useState(birthDate ?? "");
   const [dx, setDx] = useState<DiagnosisDraft[]>(diagnoses);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function startEditing() {
-    setValue(anamnesis ?? "");
+    setBlocks(editableAnamnesis(anamnesis));
     setDate(birthDate ?? "");
     setDx(diagnoses);
     setError(null);
@@ -43,7 +45,7 @@ export default function EditAnamnesis({ patientId, anamnesis, birthDate, diagnos
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        anamnesis: value,
+        anamnesis: joinAnamnesis(blocks),
         birthDate: date,
         diagnoses: dx.map(({ code, name, primary }) => ({ code, name, primary })),
       }),
@@ -86,12 +88,7 @@ export default function EditAnamnesis({ patientId, anamnesis, birthDate, diagnos
       <DiagnosisEditor value={dx} onChange={setDx} />
       <div className="field">
         <label>Анамнез</label>
-        <textarea
-          rows={4}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          placeholder="История заболевания, наблюдения..."
-        />
+        <AnamnesisEditor blocks={blocks} onChange={setBlocks} />
       </div>
       {error && <p className="hint dx-error">{error}</p>}
       <div style={{ display: "flex", gap: 8 }}>

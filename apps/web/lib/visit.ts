@@ -9,13 +9,14 @@ import { allPlanItems, emptyPlan, parsePlan, planProtocolLines, type PlanReview,
 import { emptyScales, parseScales, type ScaleBase, type ScaleWorkspace } from "./visitScales";
 import { complaintsProtocolText, emptyComplaints, parseComplaints, type ComplaintsWorkspace } from "./visitComplaints";
 import type { TitrationStep } from "@tishacare/db/client";
+import { anamnesisChangeLines, type AnamnesisBlock } from "./anamnesis";
 
 export const VISIT_SECTIONS = [
   { id: "overview", label: "Обзор с прошлого приёма" },
   { id: "flags", label: "Флаги" },
   { id: "complaints", label: "Жалобы" },
   { id: "status", label: "Психический статус" },
-  { id: "anamnesis", label: "Анамнез: что нового" },
+  { id: "anamnesis", label: "Анамнез" },
   { id: "scales", label: "Шкалы" },
   { id: "assessment", label: "Оценка и терапия" },
   { id: "plan", label: "План" },
@@ -116,12 +117,66 @@ export interface VisitWorkspace {
   scales: ScaleWorkspace;
   /** complaint items and last visit's complaints' dynamics (lib/visitComplaints) */
   complaints: ComplaintsWorkspace;
+  /**
+   * The anamnesis blocks as the doctor edits them at the visit, with the text
+   * they started from (for the protocol's "что изменилось"). Absent until the
+   * first edit; finishing writes the blocks to the patient's card.
+   */
+  anamnesis?: { base: string; blocks: AnamnesisBlock[] };
+  /** Diagnoses set at the visit (section «Шкалы»), with the ones before. */
+  diagnoses?: { base: VisitDiagnosis[]; list: VisitDiagnosis[] };
   /** set when the visit was started from a planned appointment, so "Прервать"
    *  can put it back */
   plannedDate?: string | null;
 }
 
+export interface VisitDiagnosis {
+  code: string;
+  name: string;
+  primary: boolean;
+}
+
 export const MAX_NOTES = 200;
+const MAX_ANAMNESIS_BLOCKS = 60;
+const MAX_ANAMNESIS_LEN = 60000;
+
+function parseDiagnosisList(v: unknown): VisitDiagnosis[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .slice(0, 20)
+    .filter((d): d is Record<string, unknown> => !!d && typeof d === "object")
+    .map((d) => ({ code: String(d.code ?? "").slice(0, 10), name: String(d.name ?? "").slice(0, 300), primary: d.primary === true }));
+}
+
+/** "F31.6 Биполярное … (основной); F25.21 …", for the protocol line. */
+export function diagnosisLine(list: VisitDiagnosis[]): string {
+  return list.map((d) => `${d.code} ${d.name}${d.primary ? " (основной)" : ""}`).join("; ");
+}
+
+/**
+ * The protocol's "Анамнез: что нового" from the visit's edits: changed blocks,
+ * then the new diagnoses if they differ from the ones before.
+ */
+export function anamnesisEditLines(ws: VisitWorkspace): string[] {
+  const lines = ws.anamnesis ? anamnesisChangeLines(ws.anamnesis.base, ws.anamnesis.blocks) : [];
+  const dx = ws.diagnoses;
+  if (dx) {
+    const was = new Map(dx.base.map((d) => [d.code, d]));
+    const now = new Map(dx.list.map((d) => [d.code, d]));
+    const parts: string[] = [];
+    const added = dx.list.filter((d) => !was.has(d.code));
+    const removed = dx.base.filter((d) => !now.has(d.code));
+    const renamed = dx.list.filter((d) => was.has(d.code) && was.get(d.code)!.name !== d.name);
+    if (added.length) parts.push(`добавлен ${diagnosisLine(added.map((d) => ({ ...d, primary: false })))}`);
+    if (removed.length) parts.push(`снят ${removed.map((d) => d.code).join(", ")}`);
+    if (renamed.length) parts.push(`уточнён ${diagnosisLine(renamed.map((d) => ({ ...d, primary: false })))}`);
+    const primaryWas = dx.base.find((d) => d.primary)?.code;
+    const primaryNow = dx.list.find((d) => d.primary)?.code;
+    if (primaryNow && primaryNow !== primaryWas) parts.push(`основной ${primaryNow}`);
+    if (parts.length) lines.push(`Диагноз: ${parts.join("; ")}`);
+  }
+  return lines;
+}
 export const MAX_NOTE_LEN = 500;
 export const MAX_FIELD_LEN = 10000;
 
@@ -166,6 +221,27 @@ export function parseWorkspace(v: unknown): VisitWorkspace {
   }
   if (typeof r.nextDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.nextDate)) ws.nextDate = r.nextDate;
   if (typeof r.plannedDate === "string") ws.plannedDate = r.plannedDate;
+  if (r.anamnesis && typeof r.anamnesis === "object") {
+    const a = r.anamnesis as Record<string, unknown>;
+    if (typeof a.base === "string" && Array.isArray(a.blocks)) {
+      ws.anamnesis = {
+        base: a.base.slice(0, MAX_ANAMNESIS_LEN),
+        blocks: a.blocks
+          .slice(0, MAX_ANAMNESIS_BLOCKS)
+          .filter((b): b is Record<string, unknown> => !!b && typeof b === "object")
+          .map((b) => ({
+            heading: typeof b.heading === "string" && b.heading.trim() ? b.heading.slice(0, 80) : null,
+            body: typeof b.body === "string" ? b.body.slice(0, MAX_FIELD_LEN) : "",
+          })),
+      };
+    }
+  }
+  if (r.diagnoses && typeof r.diagnoses === "object") {
+    const d = r.diagnoses as Record<string, unknown>;
+    if (Array.isArray(d.base) && Array.isArray(d.list)) {
+      ws.diagnoses = { base: parseDiagnosisList(d.base), list: parseDiagnosisList(d.list) };
+    }
+  }
   ws.therapy = parseTherapy(r.therapy);
   ws.plan = parsePlan(r.plan);
   ws.scales = parseScales(r.scales);
@@ -209,6 +285,7 @@ export function composeFields(fields: VisitFields, ws: VisitWorkspace, startedAt
       const items = complaintsProtocolText(ws.complaints);
       if (items) parts.push(items);
     }
+    if (f === "anamnesisUpdate") parts.push(...anamnesisEditLines(ws));
     if (f === "observations") {
       const chips = statusChipsText(ws.statusChips);
       if (chips) parts.push(chips);

@@ -2,8 +2,8 @@
 
 import DoseGridView from "@/components/DoseGridView";
 import VisitMoodTiles from "@/components/VisitMoodTiles";
-import AnamnesisText from "@/components/AnamnesisText";
-import { DiagnosisList } from "@/components/DiagnosisEditor";
+import VisitAnamnesis, { GrowTextarea } from "@/components/VisitAnamnesis";
+import DiagnosisEditor from "@/components/DiagnosisEditor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -58,7 +58,7 @@ interface Props {
   initialFields: VisitFields;
   initialWorkspace: VisitWorkspace;
   overview: VisitOverview;
-  /** the patient's anamnesis as it stands, shown in blocks above "что нового" */
+  /** the patient's anamnesis as it stands: the blocks section «Анамнез» edits */
   anamnesis: string | null;
   /** last scale results before this visit */
   scaleBase: ScaleBase;
@@ -255,6 +255,7 @@ export default function VisitMode(props: Props) {
   }
 
   const protocol = composeFields(fields, ws, startedAt);
+  const diagnoses = ws.diagnoses?.list ?? overview.diagnoses;
   const todayDate = parseDay(today)!;
   const tMeds = therapyMeds(overview);
   const therapyLines = therapyText(tMeds, ws.therapy, todayDate);
@@ -447,41 +448,76 @@ export default function VisitMode(props: Props) {
 
             {section === "anamnesis" && (
               <>
-                <div className="visit-anamnesis">
-                  <span className="visit-label">В карте</span>
-                  <DiagnosisList items={overview.diagnoses} />
-                  {props.anamnesis?.trim() ? (
-                    <AnamnesisText text={props.anamnesis} />
-                  ) : (
-                    overview.diagnoses.length === 0 && <p className="visit-muted">Анамнез пока не заполнен.</p>
+                <VisitAnamnesis
+                  base={props.anamnesis}
+                  edit={ws.anamnesis}
+                  setEdit={(blocks) =>
+                    setWs((w) => ({ ...w, anamnesis: { base: w.anamnesis?.base ?? props.anamnesis ?? "", blocks } }))
+                  }
+                />
+                <p className="visit-muted">При завершении приёма блоки сохранятся в анамнез пациента, а что изменилось попадёт в протокол.</p>
+                <span className="visit-label">К этому приёму</span>
+                <div className="anamnesis-blocks visit-anamnesis">
+                  {fields.anamnesisUpdate.trim() && (
+                    <section className="anamnesis-block">
+                      <label htmlFor="v-anamnesis" className="anamnesis-heading">
+                        Что нового
+                      </label>
+                      <GrowTextarea
+                        id="v-anamnesis"
+                        className="anamnesis-body visit-anamnesis-ta"
+                        value={fields.anamnesisUpdate}
+                        onChange={setField("anamnesisUpdate")}
+                      />
+                    </section>
                   )}
+                  <section className="anamnesis-block">
+                    <label htmlFor="v-somatic" className="anamnesis-heading">
+                      СОМАТИКА И ПОБОЧНЫЕ ЭФФЕКТЫ
+                    </label>
+                    <GrowTextarea
+                      id="v-somatic"
+                      className="anamnesis-body visit-anamnesis-ta"
+                      value={fields.somatic}
+                      placeholder="Только в протокол приёма"
+                      onChange={setField("somatic")}
+                    />
+                  </section>
+                  <section className="anamnesis-block">
+                    <label htmlFor="v-resources" className="anamnesis-heading">
+                      РЕСУРСЫ И ЦЕЛИ
+                    </label>
+                    <GrowTextarea
+                      id="v-resources"
+                      className="anamnesis-body visit-anamnesis-ta"
+                      value={fields.resources}
+                      placeholder="Что помогает, чего хочет пациент. Сохранится и в карточке, с датой"
+                      onChange={setField("resources")}
+                    />
+                  </section>
                 </div>
-                <label htmlFor="v-anamnesis" className="visit-label">
-                  Что нового: работа, семья, соматика
-                </label>
-                <textarea id="v-anamnesis" className="visit-ta" rows={5} value={fields.anamnesisUpdate} onChange={setField("anamnesisUpdate")} />
-                <p className="visit-muted">При завершении приёма добавится в анамнез отдельным блоком «Приём {fmtDate(startedAt)}».</p>
-                <label htmlFor="v-somatic" className="visit-label">
-                  Соматика и побочные эффекты
-                </label>
-                <textarea id="v-somatic" className="visit-ta" rows={3} value={fields.somatic} onChange={setField("somatic")} />
-                <label htmlFor="v-resources" className="visit-label">
-                  Ресурсы и цели: что помогает, чего хочет пациент
-                </label>
-                <textarea id="v-resources" className="visit-ta" rows={3} value={fields.resources} onChange={setField("resources")} />
-                <p className="visit-muted">Ресурсы и цели тоже сохранятся в карточке пациента, с датой.</p>
               </>
             )}
 
             {section === "scales" && (
-              <VisitScales patientId={patientId} encounterId={encounterId} base={scaleBase} sc={ws.scales} setSc={setScales} />
+              <>
+                <VisitScales patientId={patientId} encounterId={encounterId} base={scaleBase} sc={ws.scales} setSc={setScales} />
+                <div className="visit-dx-edit">
+                  <span className="visit-label">Диагноз</span>
+                  <DiagnosisEditor
+                    value={diagnoses}
+                    onChange={(list) => setWs((w) => ({ ...w, diagnoses: { base: w.diagnoses?.base ?? overview.diagnoses, list } }))}
+                  />
+                  <p className="visit-muted">Относится к анамнезу: при завершении приёма сохранится в карточке пациента.</p>
+                </div>
+              </>
             )}
 
             {section === "assessment" && (
               <>
-                {overview.diagnoses.length > 0 && (
+                {diagnoses.length > 0 && (
                   <div className="visit-diag">
-                    {overview.diagnoses.map((d) => (
+                    {diagnoses.map((d) => (
                       <div key={d.code}>
                         <span className="visit-code">{d.code}</span> {d.name}
                       </div>

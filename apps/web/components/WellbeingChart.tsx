@@ -18,6 +18,8 @@ import {
 } from "recharts";
 import { aggregateWeekly, type WellbeingPoint } from "@/lib/wellbeing";
 import { MEDS_LABEL, type MedsStatus } from "@/lib/checkin";
+import { SEASON, calendarSegments } from "@/lib/chartCalendar";
+import { SeasonLegend } from "@/components/SeasonStrip";
 
 export type { WellbeingPoint };
 
@@ -38,80 +40,6 @@ const PERIODS = [
   { days: 90, label: "90 дней" },
   { days: 0, label: "Всё время" },
 ];
-
-// "Всё время" at the doctor: seasons tint the sleep/meds strip under the
-// chart, so a winter dip or a summer high is visible at a glance.
-type Season = "winter" | "spring" | "summer" | "autumn";
-const SEASON: Record<Season, { label: string; color: string }> = {
-  winter: { label: "зима", color: "#cde3fa" },
-  spring: { label: "весна", color: "#fde4c8" },
-  summer: { label: "лето", color: "#f9c48a" },
-  autumn: { label: "осень", color: "#e3aa96" },
-};
-const seasonOf = (month: number): Season => // month 0…11
-  month === 11 || month <= 1 ? "winter" : month <= 4 ? "spring" : month <= 7 ? "summer" : "autumn";
-const MONTH_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
-
-/** "YYYY-MM-DD" -> UTC ms and back */
-const dayMs = (key: string) => Date.parse(`${key}T00:00:00Z`);
-const ddmm = (ms: number) => {
-  const d = new Date(ms);
-  return `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-};
-
-type Segment = { x1: number; x2: number; label: string; key: string; season?: Season };
-
-/**
- * Splits the axis [t0, t1] into calendar months (90 days) or seasons (all
- * time). `t` counts days; `baseT`/`baseDay` pin one t to its calendar day.
- * x2 is the start of the next segment (exclusive), clipped to the axis.
- */
-function calendarSegments(
-  t0: number,
-  t1: number,
-  baseT: number,
-  baseDay: string,
-  by: "month" | "season",
-  narrow: boolean
-): Segment[] {
-  const DAY = 86_400_000;
-  const base = dayMs(baseDay);
-  const msOf = (t: number) => base + Math.round(t - baseT) * DAY;
-  const tOf = (ms: number) => baseT + Math.round((ms - base) / DAY);
-  const out: Segment[] = [];
-  const start = new Date(msOf(t0));
-  let y = start.getUTCFullYear();
-  let m = start.getUTCMonth();
-  if (by === "season") {
-    // step back to the season's first month (winter starts in December)
-    while (seasonOf((m + 11) % 12) === seasonOf(m)) {
-      m -= 1;
-      if (m < 0) { m = 11; y -= 1; }
-    }
-  }
-  for (let guard = 0; guard < 400; guard++) {
-    const from = Date.UTC(y, m, 1);
-    const span = by === "month" ? 1 : 3;
-    const next = Date.UTC(y, m + span, 1);
-    const x1 = Math.max(tOf(from), t0);
-    const x2 = Math.min(tOf(next), t1);
-    if (tOf(from) > t1) break;
-    if (x2 > x1 || (x2 === x1 && x1 === t1)) {
-      const season = seasonOf(m);
-      const label =
-        by === "month"
-          ? narrow
-            ? MONTH_SHORT[m]
-            : `${ddmm(msOf(x1))} - ${ddmm(Math.min(next - DAY, msOf(t1)))}`
-          : SEASON[season].label;
-      out.push({ x1, x2, label, key: `${y}-${m}`, season });
-    }
-    m += span;
-    y += Math.floor(m / 12);
-    m %= 12;
-  }
-  return out;
-}
 
 const COVER_Y: [number, number] = [-2.6, -0.8]; // thin band under the sleep bars
 
@@ -244,6 +172,7 @@ export default function WellbeingChart({
   coverageName,
   markers = [],
   periodPicker = false,
+  period: shownPeriod,
   height = 196,
 }: {
   data: WellbeingPoint[];
@@ -254,12 +183,18 @@ export default function WellbeingChart({
   markers?: { day: string; label: string; title?: string }[];
   /** doctor view: 30 / 90 days / all time chips over the full history */
   periodPicker?: boolean;
+  /**
+   * without the picker: the period the data was already cut to (patient app),
+   * days, 0 = all time; drives the month / season marks
+   */
+  period?: number | null;
   /** mood chart height in px (the patient app makes it taller on a wide screen) */
   height?: number;
 }) {
   const [showEnergy, setShowEnergy] = useState(false);
   const [narrow, setNarrow] = useState(false);
-  const [period, setPeriod] = useState(0); // days, 0 = all time
+  const [picked, setPeriod] = useState(0); // days, 0 = all time
+  const period = periodPicker ? picked : (shownPeriod ?? -1); // -1 = unknown
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 480px)");
@@ -289,7 +224,7 @@ export default function WellbeingChart({
   );
   const todayKey = new Date().toISOString().slice(0, 10);
   const cutoff = new Date(Date.now() - period * 86_400_000).toISOString().slice(0, 10);
-  if (period > 0) {
+  if (periodPicker && period > 0) {
     data = data.filter((p) => p.day >= cutoff);
     if (data.length === 0) {
       return (
@@ -307,7 +242,7 @@ export default function WellbeingChart({
 
   const DAY = 86_400_000;
   const toT = (key: string) => data[0].t + Math.round((Date.parse(key) - Date.parse(data[0].day)) / DAY);
-  const byMonth = periodPicker && period === 90;
+  const byMonth = period === 90;
   // On 90 days the axis is the whole window, so the month columns are true
   // calendar months even when the patient wrote only a few times.
   const xDomain: [number, number] = byMonth
@@ -319,7 +254,7 @@ export default function WellbeingChart({
       ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "month", narrow)
       : [];
   const seasons =
-    periodPicker && period === 0
+    period === 0
       ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "season", narrow)
       : [];
   // Month boundaries inside the axis, drawn as "|" separators.
@@ -529,17 +464,7 @@ export default function WellbeingChart({
             <i className="wb-dot wb-dot--empty" /> пропуск
           </span>
         )}
-        {seasons.length > 0 && (
-          <span>
-            {(Object.keys(SEASON) as Season[])
-              .filter((k) => seasons.some((x) => x.season === k))
-              .map((k) => (
-                <span key={k} style={{ marginRight: 8 }}>
-                  <i className="wb-swatch" style={{ background: SEASON[k].color }} /> {SEASON[k].label}
-                </span>
-              ))}
-          </span>
-        )}
+        <SeasonLegend bands={seasons} />
         {doseLines.length > 0 && (
           <span title={doseLines.map((m) => m.title ?? m.label).join("\n")}>
             <i className="wb-swatch" style={{ background: "#8a94a6", height: 2 }} /> смена дозы

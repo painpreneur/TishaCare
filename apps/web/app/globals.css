@@ -4706,6 +4706,15 @@ table.responses td {
 .dose-grid-fold[open] .dose-grid-fold__show { display: none; }
 .dose-grid-fold[open] .dose-grid-fold__hide { display: inline; }
 
-/* Visit mode «Анамнез»: the card's anamnesis in the same blocks, above "что нового" */
-.visit-anamnesis { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
-.visit-anamnesis .dx-list { margin: 0; }
+/* Visit mode «Анамнез»: the card's blocks, editable in place (VisitAnamnesis) */
+.visit-anamnesis label.anamnesis-heading { display: block; }
+.visit-anamnesis-ta::placeholder, .visit-anamnesis-head::placeholder { color: #9aa5b3; }
+.visit-anamnesis-ta { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent; padding: 0; resize: none; overflow: hidden; font: inherit; font-size: 14px; line-height: 1.5; color: #33404f; white-space: pre-wrap; min-height: 21px; }
+.visit-anamnesis-ta:focus { outline: none; }
+.visit-anamnesis .anamnesis-block:focus-within { box-shadow: 0 0 0 2px #c9d3ff; }
+.visit-anamnesis-head { display: block; width: 100%; border: 0; background: transparent; padding: 0; font-family: inherit; }
+.visit-anamnesis-head:focus { outline: none; }
+.visit-anamnesis-add { align-self: flex-start; }
+.visit-dx-edit { margin-top: 18px; padding-top: 16px; border-top: 1px solid #eef1f4; display: flex; flex-direction: column; gap: 8px; }
+.visit-dx-edit .field { margin: 0; }
+.visit-dx-edit .field > label { display: none; }

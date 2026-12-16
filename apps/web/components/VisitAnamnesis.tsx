@@ -1,0 +1,80 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState } from "react";
+import { anamnesisHeadingLabel, anamnesisHint, editableAnamnesis, type AnamnesisBlock } from "@/lib/anamnesis";
+
+/** A textarea that grows with its text, so a block reads like the card's block. */
+export function GrowTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [props.value]);
+  return <textarea ref={ref} rows={1} {...props} />;
+}
+
+interface Props {
+  /** the patient's anamnesis as it is in the card */
+  base: string | null;
+  /** the visit's edit, absent until the first change */
+  edit: { base: string; blocks: AnamnesisBlock[] } | undefined;
+  setEdit: (blocks: AnamnesisBlock[]) => void;
+}
+
+/**
+ * Visit mode «Анамнез»: the card's blocks, each one editable in place, the
+ * standard ones the patient lacks offered empty. Empty blocks drop out when
+ * the visit is finished.
+ */
+export default function VisitAnamnesis({ base, edit, setEdit }: Props) {
+  const blocks = edit?.blocks ?? editableAnamnesis(base);
+  // blocks added at this visit get a heading field (lost on reload, harmless)
+  const [added, setAdded] = useState<Set<number>>(() => new Set());
+
+  const update = (i: number, patch: Partial<AnamnesisBlock>) =>
+    setEdit(blocks.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+  const addBlock = () => {
+    setAdded((s) => new Set(s).add(blocks.length));
+    setEdit([...blocks, { heading: "", body: "" }]);
+  };
+
+  return (
+    <div className="anamnesis-blocks visit-anamnesis">
+      {blocks.map((b, i) => {
+        const id = `v-anam-${i}`;
+        return (
+          <section key={i} className="anamnesis-block">
+            {added.has(i) ? (
+              <input
+                className="anamnesis-heading visit-anamnesis-head"
+                value={b.heading ?? ""}
+                maxLength={60}
+                placeholder="НАЗВАНИЕ БЛОКА"
+                aria-label="Название блока"
+                onChange={(e) => update(i, { heading: e.target.value.toUpperCase() })}
+              />
+            ) : (
+              b.heading && (
+                <label htmlFor={id} className="anamnesis-heading">
+                  {anamnesisHeadingLabel(b.heading)}
+                </label>
+              )
+            )}
+            <GrowTextarea
+              id={id}
+              className="anamnesis-body visit-anamnesis-ta"
+              value={b.body}
+              placeholder={anamnesisHint(b.heading) ?? "Текст"}
+              onChange={(e) => update(i, { body: e.target.value })}
+            />
+          </section>
+        );
+      })}
+      <button type="button" className="link-btn visit-anamnesis-add" onClick={addBlock}>
+        + Добавить блок
+      </button>
+    </div>
+  );
+}

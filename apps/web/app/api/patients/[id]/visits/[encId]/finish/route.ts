@@ -10,13 +10,17 @@ import { allPlanItems, patientPlanLines } from "@/lib/visitPlan";
 import { closePrevPlan, savePlanItems, tellPatientAfterVisit } from "@/lib/visitPlanApply";
 import { loadScaleBase } from "@/lib/visitScalesData";
 import { PHQ_ITEM9, YMRS_ITEMS, phqBand, phqScore, scaleProtocolLines, ymrsFilled, ymrsScore } from "@/lib/visitScales";
+import { joinAnamnesis } from "@/lib/anamnesis";
+import { parseDiagnoses } from "@/lib/diagnoses";
 import { composeFields, visitAnsweredFlags, parseFields, parseWorkspace, VISIT_FIELDS, type VisitSnapshot } from "@/lib/visit";
 
 // "Завершить приём": the running visit becomes the done record.
 //   - the protocol fields are composed (typed text + status chips + filed notes),
 //   - every triage flag must be acknowledged,
 //   - the reviewed data is frozen into `snapshot`,
-//   - "what's new" is appended to the patient's anamnesis,
+//   - the anamnesis blocks edited at the visit replace the patient's anamnesis,
+//     and any other "what's new" text is appended as its own dated block,
+//   - diagnoses set at the visit replace the patient's diagnoses,
 //   - the next appointment, if chosen, is scheduled as a planned encounter,
 //   - the therapy decisions are applied to the courses (lib/visitTherapyApply),
 //   - the plan points are saved and the previous plan closed (lib/visitPlanApply),
@@ -38,6 +42,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
   ws.plannedDate = parseWorkspace(enc.workspace).plannedDate ?? null;
   const startedAt = enc.startedAt ?? enc.date;
   const fields = composeFields(parseFields(body.fields), ws, startedAt.toISOString());
+  // the typed and filed "what's new" without the block edits: what still gets
+  // appended to the anamnesis as a dated block
+  const anamnesisExtra = composeFields(
+    parseFields(body.fields),
+    { ...ws, anamnesis: undefined, diagnoses: undefined },
+    startedAt.toISOString(),
+  ).anamnesisUpdate;
+  const diagnoses = ws.diagnoses ? parseDiagnoses(ws.diagnoses.list) : undefined;
+  if (typeof diagnoses === "string") return NextResponse.json({ error: `Диагноз: ${diagnoses}` }, { status: 400 });
   const planItems = allPlanItems(ws.notes, ws.plan, startedAt.toISOString(), ws.nextDate);
   const therapy = await checkTherapy(params.id, enc.id, ws.therapy);
   if ("error" in therapy) return NextResponse.json({ error: `Терапия: ${therapy.error}` }, { status: 400 });
@@ -87,28 +100,53 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
   {
     const tx = prisma;
     const stamp = startedAt.toLocaleDateString("ru-RU");
-    if (fields.anamnesisUpdate.trim() || fields.resources.trim()) {
+    {
       const p = await tx.patient.findUnique({ where: { id: params.id }, select: { anamnesis: true, resources: true } });
       // dated entries; a retried finish must not append the same one twice.
       // In the anamnesis the capitalised first line makes the entry its own
       // block («ПРИЁМ 16.12.2026»), the same shape as the rest of the card.
       const append = (cur: string | null | undefined, text: string, block = false) => {
         const entry = block ? `ПРИЁМ ${stamp}\n${text.trim()}` : `${stamp} (приём): ${text.trim()}`;
-        if (!text.trim() || cur?.includes(entry)) return undefined;
+        if (!text.trim() || cur?.includes(entry)) return cur ?? null;
         return cur?.trim() ? `${cur.trim()}\n\n${entry}` : entry;
       };
-      const anamnesis = append(p?.anamnesis, fields.anamnesisUpdate, true);
+      // the blocks are the whole anamnesis as the doctor left it; a retry
+      // rebuilds the same text from the same workspace
+      const edited = ws.anamnesis ? joinAnamnesis(ws.anamnesis.blocks) || null : (p?.anamnesis ?? null);
+      const anamnesis = append(edited, anamnesisExtra, true);
       const resources = append(p?.resources, fields.resources);
-      if (anamnesis !== undefined || resources !== undefined) {
+      const current = diagnoses
+        ? await tx.patientDiagnosis.findMany({ where: { patientId: params.id }, orderBy: { position: "asc" } })
+        : [];
+      const dxChanged =
+        !!diagnoses &&
+        JSON.stringify(current.map((d) => [d.code, d.name, d.primary])) !==
+          JSON.stringify(diagnoses.map((d) => [d.code, d.name, d.primary]));
+      const anamnesisChanged = anamnesis !== (p?.anamnesis ?? null) || dxChanged;
+      if (anamnesisChanged || resources !== (p?.resources ?? null)) {
         await tx.patient.update({
           where: { id: params.id },
           data: {
-            ...(anamnesis !== undefined
-              ? { anamnesis, anamnesisUpdatedAt: finishedAt, anamnesisUpdatedById: doctor.id }
-              : {}),
-            ...(resources !== undefined ? { resources } : {}),
+            ...(anamnesis !== (p?.anamnesis ?? null) ? { anamnesis } : {}),
+            ...(anamnesisChanged ? { anamnesisUpdatedAt: finishedAt, anamnesisUpdatedById: doctor.id } : {}),
+            ...(resources !== (p?.resources ?? null) ? { resources } : {}),
           },
         });
+      }
+      if (dxChanged && diagnoses) {
+        await prisma.$transaction([
+          prisma.patientDiagnosis.deleteMany({ where: { patientId: params.id } }),
+          prisma.patientDiagnosis.createMany({
+            data: diagnoses.map((d, i) => ({
+              patientId: params.id,
+              code: d.code,
+              name: d.name,
+              primary: d.primary,
+              position: i,
+              createdById: doctor.id,
+            })),
+          }),
+        ]);
       }
     }
 

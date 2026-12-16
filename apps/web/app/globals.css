@@ -4722,3 +4722,12 @@ table.responses td {
 .visit-dx-edit { margin-top: 18px; padding-top: 16px; border-top: 1px solid #eef1f4; display: flex; flex-direction: column; gap: 8px; }
 .visit-dx-edit .field { margin: 0; }
 .visit-dx-edit .field > label { display: none; }
+/* DrugFields (reference pickers) inside the visit's new-prescription row */
+.visit-med-row .field { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.visit-med-row .field label { margin: 0; font-size: 13px; color: #5d6876; }
+.visit-med-row > .link-btn { margin-bottom: 10px !important; }
+.visit-stopped { display: flex; flex-direction: column; gap: 6px; }
+.visit-stopped { align-items: flex-start; }
+.visit-stopped ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.visit-stopped li { display: flex; flex-direction: column; gap: 1px; }
+.visit-stopped li .visit-muted { font-size: 13px; }

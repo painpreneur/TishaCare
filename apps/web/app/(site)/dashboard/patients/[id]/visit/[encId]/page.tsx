@@ -27,7 +27,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
 
   await syncTitrationDoses(prisma, { patientId: patient.id });
   const startedAt = enc.startedAt ?? enc.date;
-  const [overview, prev, scaleBase, complaintBase] = await Promise.all([
+  const [overview, prev, scaleBase, complaintBase, stopped] = await Promise.all([
     buildVisitOverview(patient.id, startedAt),
     prisma.encounter.findFirst({
       where: { patientId: patient.id, status: "done", date: { lt: startedAt } },
@@ -36,6 +36,13 @@ export default async function VisitPage({ params }: { params: { id: string; encI
     }),
     loadScaleBase(patient.id, startedAt),
     loadComplaintBase(patient.id, enc.id, startedAt),
+    // courses ended before, imported history included: shown when prescribing
+    prisma.medication.findMany({
+      where: { patientId: patient.id, status: { not: "active" } },
+      orderBy: [{ endedAt: "desc" }, { startedAt: "desc" }],
+      take: 50,
+      select: { name: true, dosage: true, startedAt: true, endedAt: true, stopReason: true },
+    }),
   ]);
   if (!overview) notFound();
 
@@ -59,6 +66,13 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       initialWorkspace={parseWorkspace(enc.workspace)}
       overview={overview}
       anamnesis={patient.anamnesis}
+      stoppedMeds={stopped.map((m) => ({
+        name: m.name,
+        dosage: m.dosage,
+        startedAt: m.startedAt.toISOString(),
+        endedAt: m.endedAt?.toISOString() ?? null,
+        stopReason: m.stopReason,
+      }))}
       scaleBase={scaleBase}
       complaintBase={complaintBase}
       prevVisit={

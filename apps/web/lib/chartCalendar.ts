@@ -1,5 +1,8 @@
 // Calendar rules shared by every chart over time:
 // - 90 days: calendar months, "|" separators and "01.10 - 31.10" axis labels;
+// - all time: the same month separators, short names ("окт") while the
+//   history is 2 to 12 months; run-index charts (questionnaires) get the
+//   separators between runs of different months;
 // - 90 days and all time: seasons tint a strip under the chart (never the
 //   chart itself); each season's name sits on the chart, at the top of its
 //   left edge, so a winter dip or a summer high is visible at a glance.
@@ -106,4 +109,18 @@ export function seasonLabel(
   const share = (Math.min(b.x2, domain[1]) - Math.max(b.x1, domain[0])) / Math.max(1e-9, domain[1] - domain[0]);
   if (!b.season || share < 0.1) return undefined;
   return { value: SEASON[b.season].label, position: "insideTopLeft" as const, fontSize: 10, fill: "#6b7684" };
+}
+
+/**
+ * For run-index charts: x positions (i - 0.5) where a run falls in a different
+ * calendar month than the one before it, drawn as "|" separators.
+ */
+export function monthBreaks(ats: number[]): number[] {
+  const out: number[] = [];
+  for (let i = 1; i < ats.length; i++) {
+    const a = new Date(ats[i - 1]);
+    const b = new Date(ats[i]);
+    if (a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth()) out.push(i - 0.5);
+  }
+  return out;
 }

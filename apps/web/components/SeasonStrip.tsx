@@ -1,6 +1,6 @@
 "use client";
 
-import { ComposedChart, XAxis, YAxis, ReferenceArea, ResponsiveContainer } from "recharts";
+import { ComposedChart, XAxis, YAxis, ReferenceArea, ReferenceLine, ResponsiveContainer } from "recharts";
 import { SEASON, seasonLabel, type Season } from "@/lib/chartCalendar";
 
 type Band = { x1: number; x2: number; season?: Season; key: string };
@@ -98,4 +98,11 @@ export function seasonNames(bands: Band[], domain: [number, number], yAxisId?: s
       />
     );
   });
+}
+
+/** Month separators for a chart, as `monthBreaks` gives them. Call as a function. */
+export function monthSeparators(xs: number[], yAxisId?: string) {
+  return xs.map((x) => (
+    <ReferenceLine key={`mb-${x}`} {...(yAxisId ? { yAxisId } : {})} x={x} stroke="#c3c9d4" strokeWidth={1} />
+  ));
 }

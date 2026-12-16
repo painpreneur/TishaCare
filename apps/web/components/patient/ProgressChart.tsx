@@ -31,8 +31,8 @@ import WellbeingChart from "@/components/WellbeingChart";
 import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import BackLink from "@/components/miniapp/BackLink";
 import ChartGuide from "./ChartGuide";
-import { seasonRuns } from "@/lib/chartCalendar";
-import { SeasonStrip, SeasonLegend, seasonNames, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
+import { seasonRuns, monthBreaks } from "@/lib/chartCalendar";
+import { SeasonStrip, SeasonLegend, seasonNames, monthSeparators, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
 
 // 0 = all time
 const RANGES = [7, 30, 90, 0];
@@ -351,6 +351,7 @@ function ScaleCompareChart({ a, b, wide }: { a: QScoreSeries; b: QScoreSeries; w
         <LineChart data={rows} margin={margin}>
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
           {seasonNames(seasons, xDomain)}
+          {monthSeparators(monthBreaks(rows.map((r) => r.t)))}
           <XAxis
             type="number"
             dataKey="i"
@@ -547,6 +548,7 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
             <LineChart data={avgData} margin={AVG_MARGIN}>
               <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
               {seasonNames(avgSeasons, [0, entries.length - 1])}
+              {monthSeparators(monthBreaks(entries.map((e) => e.at)))}
               <XAxis
                 dataKey="i"
                 type="number"

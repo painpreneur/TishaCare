@@ -31,6 +31,8 @@ import WellbeingChart from "@/components/WellbeingChart";
 import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import BackLink from "@/components/miniapp/BackLink";
 import ChartGuide from "./ChartGuide";
+import { seasonRuns } from "@/lib/chartCalendar";
+import { SeasonStrip, SeasonLegend } from "@/components/SeasonStrip";
 
 // 0 = all time
 const RANGES = [7, 30, 90, 0];
@@ -227,7 +229,7 @@ export default function ProgressChart() {
             {series === null ? (
               <p className="empty">Загрузка...</p>
             ) : (
-              <WellbeingChart data={series} height={wide ? 300 : undefined} />
+              <WellbeingChart data={series} period={days} height={wide ? 300 : undefined} />
             )}
             <ChartGuide />
 
@@ -337,43 +339,66 @@ function ScaleCompareChart({ a, b, wide }: { a: QScoreSeries; b: QScoreSeries; w
     row.b = Math.round((p.score / b.max) * 100);
     map.set(p.t, row);
   }
-  const rows = [...map.values()].sort((x, y) => x.t - y.t);
+  const rows = [...map.values()].sort((x, y) => x.t - y.t).map((r, i) => ({ ...r, i }));
+  // equal steps per run (x = index), seasons in a strip underneath
+  const xDomain: [number, number] = [-0.5, rows.length - 0.5];
+  const seasons = seasonRuns(rows.map((r) => r.t));
+  const margin = { top: 5, right: 12, bottom: 0, left: 0 };
 
   return (
-    <ResponsiveContainer width="100%" height={wide ? 300 : 220}>
-      <LineChart data={rows}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
-        <XAxis dataKey="date" fontSize={12} stroke="#9aa4b2" />
-        <YAxis
-          domain={[0, 100]}
-          ticks={[0, 50, 100]}
-          fontSize={12}
-          stroke="#9aa4b2"
-          width={34}
-          unit="%"
-        />
-        <Tooltip formatter={(v: number) => `${Math.round(v)}%`} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Line isAnimationActive={false}
-          type="monotone"
-          dataKey="a"
-          name={a.label}
-          stroke={a.color}
-          strokeWidth={2}
-          dot={{ r: 3 }}
-          connectNulls
-        />
-        <Line isAnimationActive={false}
-          type="monotone"
-          dataKey="b"
-          name={b.label}
-          stroke={b.color}
-          strokeWidth={2}
-          dot={{ r: 3 }}
-          connectNulls
-        />
-      </LineChart>
-    </ResponsiveContainer>
+    <div>
+      <ResponsiveContainer width="100%" height={wide ? 300 : 220}>
+        <LineChart data={rows} margin={margin}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
+          <XAxis
+            type="number"
+            dataKey="i"
+            domain={xDomain}
+            ticks={rows.map((r) => r.i)}
+            tickFormatter={(i) => rows[Math.round(i)]?.date ?? ""}
+            interval="preserveStartEnd"
+            minTickGap={8}
+            fontSize={12}
+            stroke="#9aa4b2"
+          />
+          <YAxis
+            domain={[0, 100]}
+            ticks={[0, 50, 100]}
+            fontSize={12}
+            stroke="#9aa4b2"
+            width={34}
+            unit="%"
+          />
+          <Tooltip
+            formatter={(v: number) => `${Math.round(v)}%`}
+            labelFormatter={(i) => rows[Math.round(Number(i))]?.date ?? ""}
+          />
+          <Legend wrapperStyle={{ fontSize: 12 }} />
+          <Line isAnimationActive={false}
+            type="monotone"
+            dataKey="a"
+            name={a.label}
+            stroke={a.color}
+            strokeWidth={2}
+            dot={{ r: 3 }}
+            connectNulls
+          />
+          <Line isAnimationActive={false}
+            type="monotone"
+            dataKey="b"
+            name={b.label}
+            stroke={b.color}
+            strokeWidth={2}
+            dot={{ r: 3 }}
+            connectNulls
+          />
+        </LineChart>
+      </ResponsiveContainer>
+      <SeasonStrip bands={seasons} domain={xDomain} axisWidth={34} margin={margin} />
+      <div className="wb-legend">
+        <SeasonLegend bands={seasons} />
+      </div>
+    </div>
   );
 }
 
@@ -450,6 +475,9 @@ function runAxis(ats: number[]) {
   };
 }
 
+const AVG_AXIS_W = 30;
+const AVG_MARGIN = { top: 5, right: 5, bottom: 0, left: 0 };
+
 function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: boolean }) {
   const { entries, areas } = balance;
   const multi = entries.length >= 2;
@@ -459,6 +487,8 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
   const radarData = areas.map((a) => ({ area: a.label, previous: a.previous, latest: a.latest }));
   const avgData = entries.map((e, i) => ({ i, avg: e.average }));
   const avgAxis = runAxis(entries.map((e) => e.at));
+  // runs as [i - 0.5, i + 0.5]; the strip clips them to the axis
+  const avgSeasons = seasonRuns(entries.map((e) => e.at));
 
   return (
     <>
@@ -513,7 +543,7 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
             Среднее по колесу
           </h4>
           <ResponsiveContainer width="100%" height={180}>
-            <LineChart data={avgData}>
+            <LineChart data={avgData} margin={AVG_MARGIN}>
               <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
               <XAxis
                 dataKey="i"
@@ -527,7 +557,7 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
                 fontSize={12}
                 stroke="#9aa4b2"
               />
-              <YAxis domain={[0, 10]} fontSize={12} stroke="#9aa4b2" />
+              <YAxis domain={[0, 10]} fontSize={12} stroke="#9aa4b2" width={AVG_AXIS_W} />
               <Tooltip labelFormatter={(v) => avgAxis.label(Number(v))} />
               <Line isAnimationActive={false}
                 type="monotone"
@@ -539,6 +569,16 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
               />
             </LineChart>
           </ResponsiveContainer>
+          <SeasonStrip
+            bands={avgSeasons}
+            domain={[0, entries.length - 1]}
+            axisWidth={AVG_AXIS_W}
+            margin={AVG_MARGIN}
+            padding={{ left: 12, right: 12 }}
+          />
+          <div className="wb-legend">
+            <SeasonLegend bands={avgSeasons} />
+          </div>
         </>
       )}
     </>

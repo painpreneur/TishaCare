@@ -395,19 +395,19 @@ export default async function PatientPage({
 
   const beckSeries = responsesAsc
     .filter((r) => r.questionnaire.code === BECK_CODE)
-    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score }));
+    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score, t: new Date(r.completedAt).getTime() }));
 
   const mdqSeries = responsesAsc
     .filter((r) => r.questionnaire.code === MDQ_CODE)
-    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score }));
+    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score, t: new Date(r.completedAt).getTime() }));
 
   const phq9Series = responsesAsc
     .filter((r) => r.questionnaire.code === PHQ9_CODE)
-    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score }));
+    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score, t: new Date(r.completedAt).getTime() }));
 
   const ymrsSeries = responsesAsc
     .filter((r) => r.questionnaire.code === YMRS_CODE)
-    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score }));
+    .map((r) => ({ date: formatShortDate(r.completedAt), score: r.score, t: new Date(r.completedAt).getTime() }));
 
   const cognitiveCategorySeries = responsesAsc
     .filter((r) => r.questionnaire.code === COGNITIVE_TEST_CODE)

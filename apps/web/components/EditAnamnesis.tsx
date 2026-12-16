@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import AnamnesisText from "@/components/AnamnesisText";
+import AnamnesisBook from "@/components/AnamnesisBook";
 import { AnamnesisEditor } from "@/components/VisitAnamnesis";
 import { editableAnamnesis, joinAnamnesis, type AnamnesisBlock } from "@/lib/anamnesis";
 import DiagnosisEditor, { DiagnosisList, type DiagnosisDraft } from "@/components/DiagnosisEditor";
@@ -64,7 +64,7 @@ export default function EditAnamnesis({ patientId, anamnesis, birthDate, diagnos
     return (
       <div>
         <DiagnosisList items={diagnoses} />
-        {anamnesis ? <AnamnesisText text={anamnesis} /> : diagnoses.length === 0 && <p className="anamnesis">Нет данных</p>}
+        {anamnesis ? <AnamnesisBook text={anamnesis} /> : diagnoses.length === 0 && <p className="anamnesis">Нет данных</p>}
         {birthDate && (
           <p className="empty" style={{ marginTop: 4 }}>
             Дата рождения: {new Date(birthDate).toLocaleDateString("ru-RU")}

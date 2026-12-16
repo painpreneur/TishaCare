@@ -18,7 +18,7 @@ import {
 } from "recharts";
 import { aggregateWeekly, type WellbeingPoint } from "@/lib/wellbeing";
 import { MEDS_LABEL, type MedsStatus } from "@/lib/checkin";
-import { SEASON, calendarSegments } from "@/lib/chartCalendar";
+import { SEASON, calendarSegments, seasonLabel } from "@/lib/chartCalendar";
 import { SeasonLegend } from "@/components/SeasonStrip";
 
 export type { WellbeingPoint };
@@ -248,13 +248,13 @@ export default function WellbeingChart({
   const xDomain: [number, number] = byMonth
     ? [Math.min(toT(cutoff), points[0].t), Math.max(toT(todayKey), points[points.length - 1].t)]
     : [points[0].t, points[points.length - 1].t];
-  // Doctor view: months on 90 days, seasons on all time.
+  // 90 days: months + seasons; all time: seasons (lib/chartCalendar).
   const months =
     byMonth
       ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "month", narrow)
       : [];
   const seasons =
-    period === 0
+    period === 0 || period === 90
       ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "season", narrow)
       : [];
   // Month boundaries inside the axis, drawn as "|" separators.
@@ -413,6 +413,7 @@ export default function WellbeingChart({
                 fill={SEASON[s.season!].color}
                 fillOpacity={0.6}
                 stroke="none"
+                label={seasonLabel(s, xDomain)}
               />
             ))}
             {monthLines.map((x) => (

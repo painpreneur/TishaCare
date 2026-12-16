@@ -339,7 +339,39 @@ a {
   font-size: 14px;
   line-height: 1.5;
   color: #33404f;
+  white-space: pre-line;
 }
+
+/* Anamnesis split into blocks (AnamnesisText): blank line = new block,
+   a capitalised first line = the block's heading. */
+.anamnesis-blocks {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.anamnesis-block {
+  background: #f6f8fb;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+.anamnesis-heading {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #5b6b82;
+}
+.anamnesis-body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #33404f;
+  white-space: pre-line;
+}
+.record-text.anamnesis-blocks { white-space: normal; gap: 8px; }
+.record-text .anamnesis-block { background: none; padding: 0; border-radius: 0; }
+.record-text .anamnesis-heading { color: inherit; font-size: 11pt; }
+.record-text .anamnesis-body { color: inherit; font-size: inherit; }
 
 .chart-block {
   margin-bottom: 24px;

@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import AnamnesisText from "@/components/AnamnesisText";
 import { prisma, COGNITIVE_TEST_CODE, CognitiveTestInterpretation } from "@tishacare/db";
 import { getCurrentDoctor } from "@/lib/session";
 import { patientAccessWhere } from "@/lib/patientAccess";
@@ -132,7 +133,7 @@ export default async function PatientRecordExportPage({ params }: { params: { id
           </table>
         )}
         {patient.anamnesis ? (
-          <p className="record-text">{patient.anamnesis}</p>
+          <AnamnesisText text={patient.anamnesis} className="record-text" />
         ) : patient.diagnoses.length === 0 ? (
           <p className="record-empty">Не заполнен</p>
         ) : null}

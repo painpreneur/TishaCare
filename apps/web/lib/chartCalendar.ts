@@ -1,8 +1,8 @@
 // Calendar rules shared by every chart over time:
 // - 90 days: calendar months, "|" separators and "01.10 - 31.10" axis labels;
 // - 90 days and all time: seasons tint a strip under the chart (never the
-//   chart itself), each named at its left edge, so a winter dip or a summer
-//   high is visible at a glance.
+//   chart itself); each season's name sits on the chart, at the top of its
+//   left edge, so a winter dip or a summer high is visible at a glance.
 export type Season = "winter" | "spring" | "summer" | "autumn";
 export const SEASON: Record<Season, { label: string; color: string }> = {
   winter: { label: "зима", color: "#cde3fa" },
@@ -105,5 +105,5 @@ export function seasonLabel(
 ) {
   const share = (Math.min(b.x2, domain[1]) - Math.max(b.x1, domain[0])) / Math.max(1e-9, domain[1] - domain[0]);
   if (!b.season || share < 0.1) return undefined;
-  return { value: SEASON[b.season].label, position: "insideLeft" as const, fontSize: 10, fill: "#6b7684" };
+  return { value: SEASON[b.season].label, position: "insideTopLeft" as const, fontSize: 10, fill: "#6b7684" };
 }

@@ -15,7 +15,7 @@ export function SeasonStrip({
   domain,
   axisWidth,
   margin,
-  height = 14,
+  height = 8,
   padding,
 }: {
   bands: Band[];
@@ -45,7 +45,6 @@ export function SeasonStrip({
             fillOpacity={0.6}
             stroke="none"
             ifOverflow="hidden"
-            label={seasonLabel(b, domain)}
           />
         ))}
       </ComposedChart>
@@ -66,4 +65,37 @@ export function SeasonLegend({ bands }: { bands: { season?: Season }[] }) {
       ))}
     </span>
   );
+}
+
+/** Top margin a chart needs to hold the season names above its plot area. */
+export const SEASON_NAMES_TOP = 16;
+
+/**
+ * Season names for the chart itself, in a line just above the plot area (the
+ * chart's top margin must be SEASON_NAMES_TOP), each at its season's left
+ * edge: clear of dose labels and data inside the plot. Invisible areas whose
+ * only content is the label. Call as a function inside the chart (Recharts
+ * looks its children up by type), e.g. {seasonNames(bands, domain)}.
+ */
+export function seasonNames(bands: Band[], domain: [number, number], yAxisId?: string) {
+  return bands.map((b) => {
+    const label = seasonLabel(b, domain);
+    if (!label) return null;
+    return (
+      <ReferenceArea
+        key={`name-${b.key}`}
+        {...(yAxisId ? { yAxisId } : {})}
+        x1={Math.max(b.x1, domain[0])}
+        x2={Math.min(b.x2, domain[1])}
+        fill="none"
+        stroke="none"
+        ifOverflow="hidden"
+        label={(p: { viewBox?: { x?: number; y?: number } }) => (
+          <text x={(p.viewBox?.x ?? 0) + 3} y={(p.viewBox?.y ?? 0) - 5} fontSize={label.fontSize} fill={label.fill}>
+            {label.value}
+          </text>
+        )}
+      />
+    );
+  });
 }

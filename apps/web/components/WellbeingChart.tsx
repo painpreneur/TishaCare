@@ -18,8 +18,8 @@ import {
 } from "recharts";
 import { aggregateWeekly, type WellbeingPoint } from "@/lib/wellbeing";
 import { MEDS_LABEL, type MedsStatus } from "@/lib/checkin";
-import { SEASON, calendarSegments, seasonLabel } from "@/lib/chartCalendar";
-import { SeasonLegend } from "@/components/SeasonStrip";
+import { SEASON, calendarSegments } from "@/lib/chartCalendar";
+import { SeasonLegend, seasonNames, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
 
 export type { WellbeingPoint };
 
@@ -298,9 +298,10 @@ export default function WellbeingChart({
     <div className="wb-chart">
       {picker}
       <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={rows} margin={margin}>
+        <ComposedChart data={rows} margin={seasons.length > 0 ? { ...margin, top: SEASON_NAMES_TOP } : margin}>
           <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={0.6} />
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" vertical={false} />
+          {seasonNames(seasons, xDomain, "mood")}
           <XAxis
             type="number"
             dataKey="t"
@@ -413,7 +414,6 @@ export default function WellbeingChart({
                 fill={SEASON[s.season!].color}
                 fillOpacity={0.6}
                 stroke="none"
-                label={seasonLabel(s, xDomain)}
               />
             ))}
             {monthLines.map((x) => (

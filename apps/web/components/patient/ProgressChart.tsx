@@ -32,7 +32,7 @@ import QuestionnaireScoreChart from "@/components/QuestionnaireScoreChart";
 import BackLink from "@/components/miniapp/BackLink";
 import ChartGuide from "./ChartGuide";
 import { seasonRuns } from "@/lib/chartCalendar";
-import { SeasonStrip, SeasonLegend } from "@/components/SeasonStrip";
+import { SeasonStrip, SeasonLegend, seasonNames, SEASON_NAMES_TOP } from "@/components/SeasonStrip";
 
 // 0 = all time
 const RANGES = [7, 30, 90, 0];
@@ -343,13 +343,14 @@ function ScaleCompareChart({ a, b, wide }: { a: QScoreSeries; b: QScoreSeries; w
   // equal steps per run (x = index), seasons in a strip underneath
   const xDomain: [number, number] = [-0.5, rows.length - 0.5];
   const seasons = seasonRuns(rows.map((r) => r.t));
-  const margin = { top: 5, right: 12, bottom: 0, left: 0 };
+  const margin = { top: SEASON_NAMES_TOP, right: 12, bottom: 0, left: 0 };
 
   return (
     <div>
       <ResponsiveContainer width="100%" height={wide ? 300 : 220}>
         <LineChart data={rows} margin={margin}>
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
+          {seasonNames(seasons, xDomain)}
           <XAxis
             type="number"
             dataKey="i"
@@ -476,7 +477,7 @@ function runAxis(ats: number[]) {
 }
 
 const AVG_AXIS_W = 30;
-const AVG_MARGIN = { top: 5, right: 5, bottom: 0, left: 0 };
+const AVG_MARGIN = { top: SEASON_NAMES_TOP, right: 5, bottom: 0, left: 0 };
 
 function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: boolean }) {
   const { entries, areas } = balance;
@@ -545,6 +546,7 @@ function BalanceCompare({ balance, wide }: { balance: BalanceHistory; wide: bool
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={avgData} margin={AVG_MARGIN}>
               <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" />
+              {seasonNames(avgSeasons, [0, entries.length - 1])}
               <XAxis
                 dataKey="i"
                 type="number"

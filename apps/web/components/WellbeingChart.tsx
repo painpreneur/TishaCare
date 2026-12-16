@@ -39,6 +39,80 @@ const PERIODS = [
   { days: 0, label: "Всё время" },
 ];
 
+// "Всё время" at the doctor: faint seasonal backdrop, so a winter dip or a
+// summer high is visible at a glance.
+type Season = "winter" | "spring" | "summer" | "autumn";
+const SEASON: Record<Season, { label: string; color: string }> = {
+  winter: { label: "зима", color: "#cde3fa" },
+  spring: { label: "весна", color: "#fde4c8" },
+  summer: { label: "лето", color: "#f9c48a" },
+  autumn: { label: "осень", color: "#ead6ac" },
+};
+const seasonOf = (month: number): Season => // month 0…11
+  month === 11 || month <= 1 ? "winter" : month <= 4 ? "spring" : month <= 7 ? "summer" : "autumn";
+const MONTH_SHORT = ["янв", "фев", "мар", "апр", "май", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"];
+
+/** "YYYY-MM-DD" -> UTC ms and back */
+const dayMs = (key: string) => Date.parse(`${key}T00:00:00Z`);
+const ddmm = (ms: number) => {
+  const d = new Date(ms);
+  return `${String(d.getUTCDate()).padStart(2, "0")}.${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+
+type Segment = { x1: number; x2: number; label: string; key: string; season?: Season };
+
+/**
+ * Splits the axis [t0, t1] into calendar months (90 days) or seasons (all
+ * time). `t` counts days; `baseT`/`baseDay` pin one t to its calendar day.
+ * x2 is the start of the next segment (exclusive), clipped to the axis.
+ */
+function calendarSegments(
+  t0: number,
+  t1: number,
+  baseT: number,
+  baseDay: string,
+  by: "month" | "season",
+  narrow: boolean
+): Segment[] {
+  const DAY = 86_400_000;
+  const base = dayMs(baseDay);
+  const msOf = (t: number) => base + Math.round(t - baseT) * DAY;
+  const tOf = (ms: number) => baseT + Math.round((ms - base) / DAY);
+  const out: Segment[] = [];
+  const start = new Date(msOf(t0));
+  let y = start.getUTCFullYear();
+  let m = start.getUTCMonth();
+  if (by === "season") {
+    // step back to the season's first month (winter starts in December)
+    while (seasonOf((m + 11) % 12) === seasonOf(m)) {
+      m -= 1;
+      if (m < 0) { m = 11; y -= 1; }
+    }
+  }
+  for (let guard = 0; guard < 400; guard++) {
+    const from = Date.UTC(y, m, 1);
+    const span = by === "month" ? 1 : 3;
+    const next = Date.UTC(y, m + span, 1);
+    const x1 = Math.max(tOf(from), t0);
+    const x2 = Math.min(tOf(next), t1);
+    if (tOf(from) > t1) break;
+    if (x2 > x1 || (x2 === x1 && x1 === t1)) {
+      const season = seasonOf(m);
+      const label =
+        by === "month"
+          ? narrow
+            ? MONTH_SHORT[m]
+            : `${ddmm(msOf(x1))} - ${ddmm(Math.min(next - DAY, msOf(t1)))}`
+          : SEASON[season].label;
+      out.push({ x1, x2, label, key: `${y}-${m}`, season });
+    }
+    m += span;
+    y += Math.floor(m / 12);
+    m %= 12;
+  }
+  return out;
+}
+
 const COVER_Y: [number, number] = [-2.6, -0.8]; // thin band under the sleep bars
 
 const MOOD_LABEL: Record<number, string> = {
@@ -213,8 +287,9 @@ export default function WellbeingChart({
       ))}
     </div>
   );
+  const todayKey = new Date().toISOString().slice(0, 10);
+  const cutoff = new Date(Date.now() - period * 86_400_000).toISOString().slice(0, 10);
   if (period > 0) {
-    const cutoff = new Date(Date.now() - period * 86_400_000).toISOString().slice(0, 10);
     data = data.filter((p) => p.day >= cutoff);
     if (data.length === 0) {
       return (
@@ -230,18 +305,45 @@ export default function WellbeingChart({
   const points = weekly ? aggregateWeekly(data) : data;
   const rows = toRows(points);
 
-  const tickByT = new Map(points.map((p) => [p.t, p.date]));
-  const step = Math.max(1, Math.ceil(points.length / 6));
-  const xTicks = points
-    .filter((_, i) => i % step === 0 || i === points.length - 1)
-    .map((p) => p.t);
-  const xDomain: [number, number] = [points[0].t, points[points.length - 1].t];
+  const DAY = 86_400_000;
+  const toT = (key: string) => data[0].t + Math.round((Date.parse(key) - Date.parse(data[0].day)) / DAY);
+  const byMonth = periodPicker && period === 90;
+  // On 90 days the axis is the whole window, so the month columns are true
+  // calendar months even when the patient wrote only a few times.
+  const xDomain: [number, number] = byMonth
+    ? [Math.min(toT(cutoff), points[0].t), Math.max(toT(todayKey), points[points.length - 1].t)]
+    : [points[0].t, points[points.length - 1].t];
+  // Doctor view: months on 90 days, seasons on all time.
+  const months =
+    byMonth
+      ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "month", narrow)
+      : [];
+  const seasons =
+    periodPicker && period === 0
+      ? calendarSegments(xDomain[0], xDomain[1], data[0].t, data[0].day, "season", narrow)
+      : [];
+  // Month boundaries inside the axis, drawn as "|" separators.
+  const monthLines = months.slice(1).map((s) => s.x1);
+
+  const tickByT = new Map<number, string>();
+  let xTicks: number[];
+  const labelled = months.filter((s) => s.x2 - s.x1 >= (narrow ? 6 : 9));
+  if (labelled.length > 0) {
+    // one centred tick per month, label = its date range; slivers stay unlabelled
+    xTicks = labelled.map((s) => (s.x1 + s.x2) / 2);
+    labelled.forEach((s, i) => tickByT.set(xTicks[i], s.label));
+  } else {
+    points.forEach((p) => tickByT.set(p.t, p.date));
+    const step = Math.max(1, Math.ceil(points.length / 6));
+    xTicks = points
+      .filter((_, i) => i % step === 0 || i === points.length - 1)
+      .map((p) => p.t);
+  }
+  const span = Math.max(1, xDomain[1] - xDomain[0]);
   const hasSleep = rows.some((r) => r.sleep != null);
   const hasMeds = rows.some((r) => r.meds != null);
 
   // Coverage days -> chart t (days since the first check-in), clipped to the axis.
-  const DAY = 86_400_000;
-  const toT = (key: string) => data[0].t + Math.round((Date.parse(key) - Date.parse(data[0].day)) / DAY);
   const bands = coverage
     .map((b) => ({
       kind: b.kind,
@@ -263,14 +365,31 @@ export default function WellbeingChart({
       {picker}
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={rows} margin={margin}>
-          <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={0.6} />
+          {seasons.map((s) => (
+            <ReferenceArea
+              key={s.key}
+              yAxisId="mood"
+              x1={s.x1}
+              x2={s.x2}
+              fill={SEASON[s.season!].color}
+              fillOpacity={0.6}
+              stroke="none"
+              label={
+                (s.x2 - s.x1) / span >= 0.07
+                  ? { value: s.label, position: "insideTopLeft", fontSize: 10, fill: "#6b7684" }
+                  : undefined
+              }
+            />
+          ))}
+          <ReferenceArea yAxisId="mood" y1={0} y2={2} fill="#e7f4ec" fillOpacity={seasons.length > 0 ? 0.35 : 0.6} />
           <CartesianGrid strokeDasharray="3 3" stroke="#eef1f4" vertical={false} />
           <XAxis
             type="number"
             dataKey="t"
             domain={xDomain}
             ticks={xTicks}
-            tickFormatter={(t) => tickByT.get(Math.round(t)) ?? ""}
+            tickFormatter={(t) => tickByT.get(t) ?? tickByT.get(Math.round(t)) ?? ""}
+            interval={labelled.length > 0 ? 0 : "preserveEnd"}
             fontSize={11}
             stroke="#9aa4b2"
           />
@@ -303,6 +422,9 @@ export default function WellbeingChart({
               isAnimationActive={false}
             />
           )}
+          {monthLines.map((x) => (
+            <ReferenceLine key={`m${x}`} yAxisId="mood" x={x} stroke="#c3c9d4" strokeWidth={1} />
+          ))}
           {doseLines.map((m, i) => (
             <ReferenceLine
               key={i}
@@ -364,6 +486,20 @@ export default function WellbeingChart({
               allowEscapeViewBox={{ x: false, y: false }}
               wrapperStyle={{ zIndex: 10 }}
             />
+            {seasons.map((s) => (
+              <ReferenceArea
+                key={s.key}
+                yAxisId="strip"
+                x1={s.x1}
+                x2={s.x2}
+                fill={SEASON[s.season!].color}
+                fillOpacity={0.6}
+                stroke="none"
+              />
+            ))}
+            {monthLines.map((x) => (
+              <ReferenceLine key={`m${x}`} yAxisId="strip" x={x} stroke="#c3c9d4" strokeWidth={1} />
+            ))}
             {hasSleep && (
               <Bar
                 yAxisId="strip"

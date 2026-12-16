@@ -1,7 +1,7 @@
 "use client";
 
 import { ComposedChart, XAxis, YAxis, ReferenceArea, ResponsiveContainer } from "recharts";
-import { SEASON, type Season } from "@/lib/chartCalendar";
+import { SEASON, seasonLabel, type Season } from "@/lib/chartCalendar";
 
 type Band = { x1: number; x2: number; season?: Season; key: string };
 
@@ -15,7 +15,7 @@ export function SeasonStrip({
   domain,
   axisWidth,
   margin,
-  height = 8,
+  height = 14,
   padding,
 }: {
   bands: Band[];
@@ -45,6 +45,7 @@ export function SeasonStrip({
             fillOpacity={0.6}
             stroke="none"
             ifOverflow="hidden"
+            label={seasonLabel(b, domain)}
           />
         ))}
       </ComposedChart>

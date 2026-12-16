@@ -4707,13 +4707,17 @@ table.responses td {
 .dose-grid-fold[open] .dose-grid-fold__hide { display: inline; }
 
 /* Visit mode «Анамнез»: the card's blocks, editable in place (VisitAnamnesis) */
-.visit-anamnesis label.anamnesis-heading { display: block; }
+/* in the visit the heading sits above, on the page, and the text is a plain
+   input field, so it reads as something to fill in */
+.visit-anamnesis.anamnesis-blocks { gap: 14px; }
+.visit-anamnesis .anamnesis-block { background: none; padding: 0; border-radius: 0; }
+.visit-anamnesis .anamnesis-heading { display: block; margin: 0 0 6px; }
 .visit-anamnesis-ta::placeholder, .visit-anamnesis-head::placeholder { color: #9aa5b3; }
-.visit-anamnesis-ta { display: block; width: 100%; box-sizing: border-box; border: 0; background: transparent; padding: 0; resize: none; overflow: hidden; font: inherit; font-size: 14px; line-height: 1.5; color: #33404f; white-space: pre-wrap; min-height: 21px; }
-.visit-anamnesis-ta:focus { outline: none; }
-.visit-anamnesis .anamnesis-block:focus-within { box-shadow: 0 0 0 2px #c9d3ff; }
-.visit-anamnesis-head { display: block; width: 100%; border: 0; background: transparent; padding: 0; font-family: inherit; }
-.visit-anamnesis-head:focus { outline: none; }
+.visit-anamnesis-ta { display: block; width: 100%; box-sizing: border-box; border: 1px solid #d7dce3; border-radius: 8px; background: #fff; padding: 10px 12px; resize: none; overflow: hidden; font: inherit; font-size: 14px; line-height: 1.5; color: #33404f; white-space: pre-wrap; min-height: 44px; transition: border-color .12s; }
+.visit-anamnesis-ta:hover { border-color: #b9c1cc; }
+.visit-anamnesis-ta:focus { outline: none; border-color: #4f6bfe; box-shadow: 0 0 0 3px #e3e8ff; }
+.visit-anamnesis-head { display: block; width: 100%; border: 0; border-bottom: 1px dashed #b9c1cc; background: transparent; padding: 0 0 2px; font-family: inherit; }
+.visit-anamnesis-head:focus { outline: none; border-bottom-color: #4f6bfe; }
 .visit-anamnesis-add { align-self: flex-start; }
 .visit-dx-edit { margin-top: 18px; padding-top: 16px; border-top: 1px solid #eef1f4; display: flex; flex-direction: column; gap: 8px; }
 .visit-dx-edit .field { margin: 0; }

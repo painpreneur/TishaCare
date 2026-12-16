@@ -10,7 +10,8 @@ export function GrowTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaEle
     const el = ref.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    // scrollHeight leaves out the border, and the field is border-box
+    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`;
   }, [props.value]);
   return <textarea ref={ref} rows={1} {...props} />;
 }

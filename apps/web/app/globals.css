@@ -4731,3 +4731,17 @@ table.responses td {
 .visit-stopped ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
 .visit-stopped li { display: flex; flex-direction: column; gap: 1px; }
 .visit-stopped li .visit-muted { font-size: 13px; }
+
+/* The card's anamnesis as a notebook (AnamnesisBook): pages fold to a heading + preview */
+.anamnesis-book { gap: 6px; }
+.anamnesis-book-all { align-self: flex-end; }
+.anamnesis-page { padding: 0; }
+.anamnesis-page-head { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 40px; padding: 10px 14px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; border-radius: 10px; }
+.anamnesis-page-head:hover { background: #eef2f7; }
+.anamnesis-page-chevron { flex: none; align-self: center; color: #8a96a8; transition: transform .15s; }
+.anamnesis-page.open .anamnesis-page-chevron { transform: rotate(90deg); }
+.anamnesis-page-head .anamnesis-heading { margin: 0; flex: none; max-width: 60%; }
+.anamnesis-page-title { font-size: 14px; color: #33404f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.anamnesis-page.open .anamnesis-page-title { white-space: normal; }
+.anamnesis-page-preview { flex: 1; min-width: 0; font-size: 13px; color: #8a96a8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anamnesis-page .anamnesis-body { padding: 0 14px 12px 34px; }

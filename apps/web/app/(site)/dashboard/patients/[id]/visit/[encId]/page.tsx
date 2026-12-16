@@ -16,7 +16,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
 
   const patient = await prisma.patient.findFirst({
     where: { id: params.id, ...patientAccessWhere(doctor) },
-    select: { id: true, name: true, timezone: true },
+    select: { id: true, name: true, timezone: true, anamnesis: true },
   });
   if (!patient) notFound();
 
@@ -58,6 +58,7 @@ export default async function VisitPage({ params }: { params: { id: string; encI
       }}
       initialWorkspace={parseWorkspace(enc.workspace)}
       overview={overview}
+      anamnesis={patient.anamnesis}
       scaleBase={scaleBase}
       complaintBase={complaintBase}
       prevVisit={

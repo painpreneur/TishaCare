@@ -89,13 +89,15 @@ export async function POST(req: NextRequest, { params }: { params: { id: string;
     const stamp = startedAt.toLocaleDateString("ru-RU");
     if (fields.anamnesisUpdate.trim() || fields.resources.trim()) {
       const p = await tx.patient.findUnique({ where: { id: params.id }, select: { anamnesis: true, resources: true } });
-      // dated entries; a retried finish must not append the same one twice
-      const append = (cur: string | null | undefined, text: string) => {
-        const entry = `${stamp} (приём): ${text.trim()}`;
+      // dated entries; a retried finish must not append the same one twice.
+      // In the anamnesis the capitalised first line makes the entry its own
+      // block («ПРИЁМ 16.12.2026»), the same shape as the rest of the card.
+      const append = (cur: string | null | undefined, text: string, block = false) => {
+        const entry = block ? `ПРИЁМ ${stamp}\n${text.trim()}` : `${stamp} (приём): ${text.trim()}`;
         if (!text.trim() || cur?.includes(entry)) return undefined;
         return cur?.trim() ? `${cur.trim()}\n\n${entry}` : entry;
       };
-      const anamnesis = append(p?.anamnesis, fields.anamnesisUpdate);
+      const anamnesis = append(p?.anamnesis, fields.anamnesisUpdate, true);
       const resources = append(p?.resources, fields.resources);
       if (anamnesis !== undefined || resources !== undefined) {
         await tx.patient.update({

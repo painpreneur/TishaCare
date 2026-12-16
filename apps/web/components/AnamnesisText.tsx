@@ -27,13 +27,28 @@ export function splitAnamnesis(text: string): { heading: string | null; body: st
     });
 }
 
+// Inside the «Анамнез» panel the word is already said: «АНАМНЕЗ ЖИЗНИ» reads
+// as «ЖИЗНЬ», «АНАМНЕЗ ЗАБОЛЕВАНИЯ» as «ЗАБОЛЕВАНИЕ».
+const NOMINATIVE: Record<string, string> = {
+  ЖИЗНИ: "ЖИЗНЬ",
+  ЗАБОЛЕВАНИЯ: "ЗАБОЛЕВАНИЕ",
+  БОЛЕЗНИ: "БОЛЕЗНЬ",
+};
+
+export function anamnesisHeadingLabel(heading: string): string {
+  const m = heading.match(/^АНАМНЕЗ\s+(\S+)(.*)$/iu);
+  if (!m) return heading;
+  const word = NOMINATIVE[m[1].toUpperCase()] ?? m[1];
+  return word + m[2];
+}
+
 export default function AnamnesisText({ text, className = "anamnesis" }: { text: string; className?: string }) {
   const blocks = splitAnamnesis(text);
   return (
     <div className={`${className} anamnesis-blocks`}>
       {blocks.map((b, i) => (
         <section key={i} className="anamnesis-block">
-          {b.heading && <h4 className="anamnesis-heading">{b.heading}</h4>}
+          {b.heading && <h4 className="anamnesis-heading">{anamnesisHeadingLabel(b.heading)}</h4>}
           {b.body && <p className="anamnesis-body">{b.body}</p>}
         </section>
       ))}

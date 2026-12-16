@@ -4705,3 +4705,7 @@ table.responses td {
 .dose-grid-fold__hide,
 .dose-grid-fold[open] .dose-grid-fold__show { display: none; }
 .dose-grid-fold[open] .dose-grid-fold__hide { display: inline; }
+
+/* Visit mode «Анамнез»: the card's anamnesis in the same blocks, above "что нового" */
+.visit-anamnesis { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.visit-anamnesis .dx-list { margin: 0; }

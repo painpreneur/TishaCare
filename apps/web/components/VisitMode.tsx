@@ -2,6 +2,8 @@
 
 import DoseGridView from "@/components/DoseGridView";
 import VisitMoodTiles from "@/components/VisitMoodTiles";
+import AnamnesisText from "@/components/AnamnesisText";
+import { DiagnosisList } from "@/components/DiagnosisEditor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -56,6 +58,8 @@ interface Props {
   initialFields: VisitFields;
   initialWorkspace: VisitWorkspace;
   overview: VisitOverview;
+  /** the patient's anamnesis as it stands, shown in blocks above "что нового" */
+  anamnesis: string | null;
   /** last scale results before this visit */
   scaleBase: ScaleBase;
   /** the patient's records, tag counts and evidence for the complaints */
@@ -443,11 +447,20 @@ export default function VisitMode(props: Props) {
 
             {section === "anamnesis" && (
               <>
+                <div className="visit-anamnesis">
+                  <span className="visit-label">В карте</span>
+                  <DiagnosisList items={overview.diagnoses} />
+                  {props.anamnesis?.trim() ? (
+                    <AnamnesisText text={props.anamnesis} />
+                  ) : (
+                    overview.diagnoses.length === 0 && <p className="visit-muted">Анамнез пока не заполнен.</p>
+                  )}
+                </div>
                 <label htmlFor="v-anamnesis" className="visit-label">
                   Что нового: работа, семья, соматика
                 </label>
                 <textarea id="v-anamnesis" className="visit-ta" rows={5} value={fields.anamnesisUpdate} onChange={setField("anamnesisUpdate")} />
-                <p className="visit-muted">При завершении приёма добавится и в анамнез пациента, с датой.</p>
+                <p className="visit-muted">При завершении приёма добавится в анамнез отдельным блоком «Приём {fmtDate(startedAt)}».</p>
                 <label htmlFor="v-somatic" className="visit-label">
                   Соматика и побочные эффекты
                 </label>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import DrugFields from "@/components/DrugFields";
 import { parseDay } from "@tishacare/db/client";
 import { fmtMood, fmtNum, type VisitOverview } from "@/lib/visit";
 import {
@@ -59,22 +60,57 @@ function reasonOptions(overview: VisitOverview, med: VisitMed | null, kind: MedD
   return [...new Set(out)];
 }
 
+export interface StoppedMed {
+  name: string;
+  dosage: string;
+  startedAt: string;
+  endedAt: string | null;
+  stopReason: string | null;
+}
+
+const monthYear = (iso: string) => new Date(iso).toLocaleDateString("ru-RU", { month: "2-digit", year: "numeric" });
+const drugKey = (name: string) => name.trim().toLowerCase().replace(/ё/g, "е").split(/\s+/)[0] ?? "";
+
+/** "03.2023–05.2023 · сыпь"; imported history's "(дата … примерная)" left out */
+function stoppedLine(m: StoppedMed): string {
+  const span = m.endedAt ? `${monthYear(m.startedAt)}–${monthYear(m.endedAt)}` : `с ${monthYear(m.startedAt)}`;
+  const reason = m.stopReason?.replace(/\s*\([^)]*примерн[^)]*\)/g, "").trim();
+  return [span, reason].filter(Boolean).join(" · ");
+}
+
+/** Courses grouped by drug, in the order of each drug's latest course. */
+function groupStopped(list: StoppedMed[]): { name: string; courses: StoppedMed[] }[] {
+  const groups = new Map<string, { name: string; courses: StoppedMed[] }>();
+  for (const m of list) {
+    const k = drugKey(m.name);
+    if (!groups.has(k)) groups.set(k, { name: m.name, courses: [] });
+    groups.get(k)!.courses.push(m);
+  }
+  return [...groups.values()];
+}
+
+const STOPPED_SHOWN = 5;
+
 export default function VisitTherapy({
   overview,
   th,
   setTh,
   today,
+  stopped = [],
 }: {
   overview: VisitOverview;
   th: TherapyWorkspace;
   setTh: (f: (t: TherapyWorkspace) => TherapyWorkspace) => void;
   /** patient-local "YYYY-MM-DD" */
   today: string;
+  /** courses ended before, newest first */
+  stopped?: StoppedMed[];
 }) {
   const todayDate = parseDay(today)!;
   const meds = therapyMeds(overview);
   const [newOpen, setNewOpen] = useState(false);
   const [draft, setDraft] = useState<NewMedDraft>(() => blankNew());
+  const [allStopped, setAllStopped] = useState(false);
 
   const setDecision = (id: string, patch: Partial<MedDecision> | null) =>
     setTh((t) => {
@@ -223,6 +259,39 @@ export default function VisitTherapy({
               Убрать
             </button>
           </div>
+          {(() => {
+            const key = drugKey(draft.name);
+            const again = key ? stopped.filter((m) => drugKey(m.name) === key) : [];
+            return again.length > 0 ? (
+              <div className="visit-alert">
+                {draft.name.trim()} уже отменяли: {again.map((m) => `${m.dosage}, ${stoppedLine(m)}`).join("; ")}
+              </div>
+            ) : null;
+          })()}
+          {stopped.length > 0 && (
+            <div className="visit-stopped">
+              <span className="visit-label">Раньше отменяли</span>
+              <ul>
+                {groupStopped(stopped)
+                  .slice(0, allStopped ? undefined : STOPPED_SHOWN)
+                  .map((g) => (
+                    <li key={g.name}>
+                      <strong>{g.name}</strong>
+                      {g.courses.map((m, i) => (
+                        <span key={i} className="visit-muted">
+                          {m.dosage}, {stoppedLine(m)}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+              </ul>
+              {groupStopped(stopped).length > STOPPED_SHOWN && (
+                <button type="button" className="link-btn" onClick={() => setAllStopped((v) => !v)}>
+                  {allStopped ? "Свернуть" : `Показать все (${groupStopped(stopped).length})`}
+                </button>
+              )}
+            </div>
+          )}
           <Reasons
             options={reasonOptions(overview, null, "start")}
             picked={n.reasons}
@@ -239,19 +308,13 @@ export default function VisitTherapy({
         <div className="visit-med">
           <strong>Новое назначение</strong>
           <div className="visit-med-row">
-            <label>
-              Препарат
-              <input value={draft.name} maxLength={80} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            </label>
-            <label>
-              Доза
-              <input
-                value={draft.dosage}
-                maxLength={60}
-                placeholder="например, 25 мг"
-                onChange={(e) => setDraft({ ...draft, dosage: e.target.value })}
-              />
-            </label>
+            {/* the same reference pickers as prescribing from the card */}
+            <DrugFields
+              name={draft.name}
+              dosage={draft.dosage}
+              onName={(name) => setDraft((d) => ({ ...d, name: name.slice(0, 80) }))}
+              onDosage={(dosage) => setDraft((d) => ({ ...d, dosage: dosage.slice(0, 60) }))}
+            />
             <label>
               Раз в день
               <select value={draft.frequency} onChange={(e) => setDraft({ ...draft, frequency: Number(e.target.value) })}>
@@ -263,6 +326,39 @@ export default function VisitTherapy({
               </select>
             </label>
           </div>
+          {(() => {
+            const key = drugKey(draft.name);
+            const again = key ? stopped.filter((m) => drugKey(m.name) === key) : [];
+            return again.length > 0 ? (
+              <div className="visit-alert">
+                {draft.name.trim()} уже отменяли: {again.map((m) => `${m.dosage}, ${stoppedLine(m)}`).join("; ")}
+              </div>
+            ) : null;
+          })()}
+          {stopped.length > 0 && (
+            <div className="visit-stopped">
+              <span className="visit-label">Раньше отменяли</span>
+              <ul>
+                {groupStopped(stopped)
+                  .slice(0, allStopped ? undefined : STOPPED_SHOWN)
+                  .map((g) => (
+                    <li key={g.name}>
+                      <strong>{g.name}</strong>
+                      {g.courses.map((m, i) => (
+                        <span key={i} className="visit-muted">
+                          {m.dosage}, {stoppedLine(m)}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+              </ul>
+              {groupStopped(stopped).length > STOPPED_SHOWN && (
+                <button type="button" className="link-btn" onClick={() => setAllStopped((v) => !v)}>
+                  {allStopped ? "Свернуть" : `Показать все (${groupStopped(stopped).length})`}
+                </button>
+              )}
+            </div>
+          )}
           <Reasons
             options={reasonOptions(overview, null, "start")}
             picked={draft.reasons}

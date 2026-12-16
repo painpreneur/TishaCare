@@ -31,7 +31,7 @@ import {
 } from "@/lib/visit";
 import { parseDay } from "@tishacare/db/client";
 import { decisionProblem, newMedProblem, therapyText } from "@/lib/visitTherapy";
-import VisitTherapy, { therapyMeds } from "@/components/VisitTherapy";
+import VisitTherapy, { therapyMeds, type StoppedMed } from "@/components/VisitTherapy";
 import VisitPlan from "@/components/VisitPlan";
 import type { PlanReview } from "@/lib/visitPlan";
 import VisitScales from "@/components/VisitScales";
@@ -60,6 +60,8 @@ interface Props {
   overview: VisitOverview;
   /** the patient's anamnesis as it stands: the blocks section «Анамнез» edits */
   anamnesis: string | null;
+  /** courses ended before the visit, newest first */
+  stoppedMeds: StoppedMed[];
   /** last scale results before this visit */
   scaleBase: ScaleBase;
   /** the patient's records, tag counts and evidence for the complaints */
@@ -533,6 +535,7 @@ export default function VisitMode(props: Props) {
                   th={ws.therapy}
                   setTh={(f) => setWs((w) => ({ ...w, therapy: f(w.therapy) }))}
                   today={today}
+                  stopped={props.stoppedMeds}
                 />
               </>
             )}
